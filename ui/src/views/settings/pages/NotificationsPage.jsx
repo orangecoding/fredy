@@ -16,6 +16,7 @@ import { useActions, useSelector } from '../../../services/state/store';
 import { errorMessage } from '../../../services/xhr';
 import { sanitizeReturnTo } from '../../../services/routes/returnTo.js';
 import { useTranslation } from '../../../services/i18n/i18n.jsx';
+import PushDeviceSettings from './components/PushDeviceSettings.jsx';
 
 import './NotificationsPage.less';
 
@@ -38,6 +39,9 @@ export default function NotificationsPage() {
   const channelsLoaded = useSelector((state) => state.notificationChannels.loaded);
   const adapters = useSelector((state) => state.notificationAdapter);
   const currentUser = useSelector((state) => state.user.currentUser);
+  // The push routes refuse non-admins in demo mode, where every visitor shares one account.
+  const demoMode = useSelector((state) => state.generalSettings.settings.demoMode);
+  const showPushDevices = !demoMode || currentUser?.isAdmin === true;
 
   const [editor, setEditor] = useState(null);
   const [pickingType, setPickingType] = useState(false);
@@ -152,6 +156,8 @@ export default function NotificationsPage() {
           />
         )}
       </SegmentPart>
+
+      {showPushDevices && <PushDeviceSettings />}
 
       {/* Choosing the type is its own step because it is the one decision that cannot be changed
           afterwards - the stored fields only make sense for one adapter. */}
