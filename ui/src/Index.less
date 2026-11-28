@@ -244,6 +244,17 @@ button:focus:not(:focus-visible),
   border-color: @color-error !important;
 }
 
+// A select with `filter` types its search into an input Semi lays over the selection
+// (`.semi-select-input`). That input is a `.semi-input-wrapper` as well, so the field rule above drew
+// a second box with its own edge inside the select as soon as it opened. The select is the field;
+// the search inside it has no edge and no fill of its own. Four classes, so the card rule that sinks
+// every field in a settings section (SegmentParts.less) does not paint it back.
+.semi-select .semi-select-content-wrapper .semi-select-input.semi-input-wrapper {
+  height: 100%;
+  background-color: transparent !important;
+  border: 0 !important;
+}
+
 // No steppers on number fields, anywhere. Semi draws them as a second box beside the field, which
 // made every number input two boxes; the figures here are typed, the arrow keys still step them, and
 // `min`/`max` still hold the limits. The admin pages had already dropped them for the same reason.
@@ -306,6 +317,17 @@ button:focus:not(:focus-visible),
 .semi-select-selection-text {
   color: @color-text;
   font-size: @text-base;
+}
+
+// Safari on iOS zooms the page in on a field whose text is smaller than 16px and does not zoom back
+// out, which left the page wider than the screen after typing into any field.
+// Two classes, so the large size above (`.semi-input-wrapper-large .semi-input-large`) gives way too.
+@media (max-width: 768px) {
+  .semi-input-wrapper .semi-input,
+  .semi-input-textarea-wrapper .semi-input-textarea,
+  .semi-select .semi-select-selection-text {
+    font-size: @text-md;
+  }
 }
 
 .semi-input::placeholder,
@@ -389,8 +411,7 @@ button:focus:not(:focus-visible),
   }
 }
 
-// Tabs: muted labels, the current one in the text colour over a 2px rule. No red, and no icons
-// except one that reports a state (the debug tab while capture is running).
+// Tabs: muted labels, the current one in the text colour over a 2px rule. No red, and no icons.
 .semi-tabs-bar-line.semi-tabs-bar-top {
   border-bottom: 1px solid @color-border;
 }
@@ -409,7 +430,7 @@ button:focus:not(:focus-visible),
     color: @color-text !important;
   }
 
-  .semi-icon:not(.settingsShell__tabIcon--alert) {
+  .semi-icon {
     display: none;
   }
 }

@@ -1,6 +1,6 @@
 {
   "name": "fredy",
-  "version": "31.4.0",
+  "version": "31.5.0",
   "description": "Fredy - [F]ind [R]eal [E]state [D]amn Eas[y] - Fredy keeps searching for new apartments, houses, and flats in Europe on platforms like ImmoScout24, Immowelt, Immonet, eBay Kleinanzeigen, and WG-Gesucht and instantly delivers the results to you via Slack, Telegram, Email, Discord or ntfy, so you can focus on the more important things in life ;)",
   "scripts": {
     "prepare": "husky",
@@ -57,7 +57,7 @@
   },
   "license": "Apache-2.0",
   "engines": {
-    "node": ">=22.22.0",
+    "node": ">=24.5.0",
     "npm": ">=7.0.0"
   },
   "dependencies": {
@@ -102,6 +102,7 @@
     "semver": "^7.8.6",
     "sharp": "^0.35.5",
     "slack": "11.0.2",
+    "unpdf": "2.2.1",
     "vite": "8.3.8",
     "web-push": "4.0.0",
     "x-var": "^3.0.1",
