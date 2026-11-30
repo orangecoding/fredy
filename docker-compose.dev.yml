@@ -1,0 +1,28 @@
+# Development container. Usage:
+#   docker compose -f docker-compose.dev.yml up -d --build
+#   docker compose -f docker-compose.dev.yml exec dev yarn install --frozen-lockfile
+#   docker compose -f docker-compose.dev.yml exec dev yarn test:offline
+# UID/GID default to 1000/1000, the node image's own user; pass GID=$(id -g) when yours differs.
+# Ports are offset (19998, 15173) so the dev container can run next to docker-compose.yml on 9998.
+services:
+  dev:
+    container_name: fredy-dev
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+      args:
+        UID: ${UID:-1000}
+        GID: ${GID:-1000}
+    volumes:
+      - .:/fredy
+      - fredy-dev-node-modules:/fredy/node_modules
+      # Clearcote / CloakBrowser keep their Chromium build here.
+      - fredy-dev-cache:/home/node/.cache
+    ports:
+      - "19998:9998"
+      - "15173:5173"
+    shm_size: 1gb
+
+volumes:
+  fredy-dev-node-modules:
+  fredy-dev-cache:

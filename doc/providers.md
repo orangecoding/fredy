@@ -7,7 +7,7 @@ platform into Fredy.
 > Always make sure the search results are sorted by **date**, so Fredy picks up the newest listings
 > first.
 
-## The 33 built-in providers
+## The 36 built-in providers
 
 **🇩🇪 Germany**
 
@@ -27,6 +27,7 @@ platform into Fredy.
 **🇮🇹 Italy** · Subito · Tecnocasa · Tecnorete · Casa.it
 **🇫🇷 France** · leboncoin · SeLoger · Bien'ici
 **🇵🇱 Poland** · Otodom · Gratka · Domiporta
+**🇳🇱 Netherlands** · Funda · Pararius · Kamernet
 
 If you run a portal Fredy does not cover yet, contributions are very welcome, see
 [CONTRIBUTING.md](../CONTRIBUTING.md).
@@ -276,6 +277,76 @@ place to many headlines, so the provider moves that place into the address when 
 A flat in a new development (`/nowe/ogloszenie/...`) is kept like any other advert. Searches for
 plots, commercial property or whole developments are not supported. Detail enrichment, adding an
 advert by URL, activity checks and price tracking are not supported either.
+
+## Funda
+
+Dutch homes for sale and for rent. Run the search on funda.nl and copy the result page's address,
+for example:
+
+```
+https://www.funda.nl/zoeken/huur?selected_area=["amsterdam"]&price="1000-2000"
+https://www.funda.nl/zoeken/koop?selected_area=["utrecht"]
+```
+
+Funda answers a plain request with a challenge page, so Fredy reads the search in its stealth
+browser. The listings come from the data the result page embeds for its own cards (`__NUXT_DATA__`),
+not from the markup. Every filter stays in the URL, and sorting is set to newest first
+(`sort=publish_date_sort_order_desc`). A page holds 15 adverts. The job's page setting decides how
+many are read (`search_result=N`).
+
+The price is the monthly rent or the asking price ("k.k."). For a new-build project it is the lowest
+price in its range. Floor area, rooms, energy label, publication date and the photo gallery come
+with every advert. Whether an advert is still online is checked in the browser. Funda answers a
+removed advert with a 404.
+
+The card only carries a one-line promo text. With detail enrichment on, Fredy opens each new advert
+in the browser and replaces it with the full description, read from the data the advert's page
+embeds (`__NUXT_DATA__`). The blacklist and the scam check then see the whole text. Fredy waits one
+to two seconds between two advert pages. Adding an advert by URL and price tracking are not
+supported. A new price announces the advert again.
+
+## Pararius
+
+Dutch rentals, on pararius.nl and on its English copy pararius.com, for example:
+
+```
+https://www.pararius.nl/huurwoningen/amsterdam/1000-2000
+https://www.pararius.com/apartments/rotterdam
+```
+
+Pararius refuses plain requests (403), so the search runs in Fredy's stealth browser. Filters live
+in the path, and Fredy keeps them as they are. Pararius sorts newest first by default, and Fredy
+relies on that. Don't paste a search sorted another way. A page holds 30 adverts plus at most one
+featured ("Uitgelicht") advert. Page N is the `/page-N` path segment.
+
+Each advert carries its rent, living space, rooms, postcode and photo. The neighbourhood in brackets
+is dropped from the address so the geocoder finds it. Activity checks run in the browser. Pararius
+redirects a removed advert to the city's search page, and Fredy reads that as gone.
+
+The card has no advert text. With detail enrichment on, Fredy opens each new advert in the browser
+and takes the full description from its "Beschrijving" block (or, failing that, from the advert's
+JSON-LD), plus the energy label. The blacklist and the scam check then see the whole text. Fredy
+waits one to two seconds between two advert pages. Adding an advert by URL and price tracking are
+not supported.
+
+## Kamernet
+
+Dutch rooms, studios, flats and anti-squat housing to rent, for example:
+
+```
+https://kamernet.nl/huren/kamer-amsterdam
+https://kamernet.nl/huren/huurwoningen-utrecht?radius=5
+```
+
+Kamernet answers plain requests, so no browser is started for it. Fredy reads the search result its
+page embeds (`__NEXT_DATA__`) and sorts newest first (`sort=1`). A page holds 17 adverts. Page N is
+`pageNo=N`. The promoted "top ads" Kamernet shows above the result are left out.
+
+The price is the total monthly rent. Whether gas, water and electricity are included is stored with
+the listing. A room or studio counts as one room. The card gives no room count for a flat, so that
+stays empty. Kamernet's rent ceiling (`maxRent`) is a bracket code, not an amount, so Fredy reads no
+price range from a Kamernet URL. Activity checks use a plain request, and Kamernet answers a removed
+advert with a 404.
 
 ## Countries and the map
 

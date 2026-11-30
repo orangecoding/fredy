@@ -11,6 +11,7 @@ import { fileURLToPath } from 'url';
 import { extractFirstDetailUrl } from './extractDetailUrl.js';
 import { siteOf } from '../../lib/services/immowelt/site.js';
 import { SEARCH_RESULTS_MARKER } from '../../lib/services/immowelt/embeddedState.js';
+import { FIXTURE_MODULES } from './providers/index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '../..');
@@ -1251,6 +1252,23 @@ async function main() {
     // `provider.config.url`, including any rewrite the provider applies (immoscout's mobile API,
     // deutscheWohnen's JSON endpoint).
     const runConfig = provider.createConfig(cfg, [], []);
+
+    // A provider with a fixture module records its own pages; see providers/index.js.
+    if (FIXTURE_MODULES[name] != null) {
+      console.log(`\nRecording ${name}...`);
+      await FIXTURE_MODULES[name].record({
+        runConfig,
+        launchBrowser,
+        closeBrowser,
+        puppeteerExtractor,
+        writeFixture: async (file, content) => {
+          await writeFile(path.join(FIXTURES_DIR, file), content, 'utf-8');
+          console.log(`  Saved ${file}`);
+        },
+        log: (line) => console.warn(`  ${line}`),
+      });
+      continue;
+    }
 
     switch (name) {
       case 'immoscout':

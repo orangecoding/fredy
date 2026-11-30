@@ -40,6 +40,8 @@ one request per address no matter how many listings you have, which keeps the lo
 volunteer-run service low. Hover the *Estimated* chip to see the stops it used. Compared against
 exact routing across Berlin, it lands within a few minutes.
 
+Both kinds work wherever Transitous has timetables, which includes the Netherlands.
+
 **Exact** is fetched when you open a listing. Fredy requests the real journey, which also fills in
 the car, bike and walking times and the drawable routes, and stores it so it is only requested once.
 

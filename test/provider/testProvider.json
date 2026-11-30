@@ -135,5 +135,17 @@
   "bienici": {
     "url": "https://www.bienici.com/recherche/location/paris-75000/appartement",
     "enabled": true
+  },
+  "funda": {
+    "url": "https://www.funda.nl/zoeken/huur?selected_area=%5B%22amsterdam%22%5D",
+    "enabled": true
+  },
+  "pararius": {
+    "url": "https://www.pararius.nl/huurwoningen/amsterdam",
+    "enabled": true
+  },
+  "kamernet": {
+    "url": "https://kamernet.nl/huren/huurwoningen-amsterdam",
+    "enabled": true
   }
 }

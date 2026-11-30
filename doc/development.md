@@ -12,6 +12,23 @@ yarn run start:frontend:dev
 
 Check your terminal to see what port the frontend is running on.
 
+### In a container
+
+`Dockerfile.dev` and `docker-compose.dev.yml` give you the same base image and Chromium libraries
+as the production image, with the build tools kept and the repository mounted, so nothing has to be
+installed on the host. `node_modules` and the stealth browser live in Docker volumes.
+
+``` bash
+docker compose -f docker-compose.dev.yml up -d --build
+docker compose -f docker-compose.dev.yml exec dev yarn install --frozen-lockfile
+docker compose -f docker-compose.dev.yml exec dev yarn test:offline
+```
+
+Its ports are offset (19998, 15173), so it runs next to a `docker-compose.yml` instance on 9998.
+The container user takes `UID`/`GID` build arguments, so files it writes into the mounted
+repository keep your ownership. They default to 1000/1000, the node image's own user; pass yours
+when they differ, e.g. `GID=$(id -g) docker compose -f docker-compose.dev.yml up -d --build`.
+
 ## Tests
 
 ``` bash
