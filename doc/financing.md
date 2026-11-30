@@ -41,6 +41,50 @@ opposite ends, so editing one rewrites the other and you can enter whichever fig
 term is calculated at a constant Sollzins. Fredy does not guess what a follow-up loan will cost
 after the Zinsbindung, it reports the Restschuld instead.
 
+## Country: German or Dutch rules
+
+Which rules the page uses follows **Settings → Preferences → Country**. Pick the Netherlands and
+both tabs switch to Dutch rules. Any other country, or none, keeps the German model above. The
+setting also adds its country to the map and the address search, so a Dutch address can be found
+before any of your jobs searches the Netherlands.
+
+The Dutch figures are stored separately from the German ones (the Bundesland, the notary and
+Makler percentages, the Nebenkosten surcharge). Switching the country back and forth leaves both
+sets as you left them.
+
+For contributors: each country's rules are one module in `lib/services/finance/rules/`, and the
+calculation is handed one. Rules for a further country are a third module there.
+
+### Buying in the Netherlands
+
+- **Kosten koper**: 2 % transfer tax (overdrachtsbelasting) on a home you live in. A starter aged
+  18 to 34 buying a first home pays none up to the starter price cap. A home you will let out pays
+  the investor rate. On top come the fixed fees for notary, valuation and mortgage advice, an
+  optional buying agent, and the NHG fee when you buy with the national mortgage guarantee.
+  Because most of these are fixed amounts, they come to a much smaller share of the price than
+  German Kaufnebenkosten.
+- **The loan** is an annuity repaid in full over 30 years. The instalment follows from the rate.
+  You can type your own instalment to repay faster, and hand it back to the 30-year annuity with
+  one click. The fixed-rate period (rentevaste periode) shows what is still owed when it ends.
+- **The monthly cost is net**: the instalment less the mortgage interest deduction
+  (hypotheekrenteaftrek). The deduction is the interest times the deduction rate, less the same
+  rate on the eigenwoningforfait, using the purchase price as the WOZ value. Fredy uses the first
+  month's figure, which shrinks as the loan is repaid. The 35 % rule, the verdict chips, the
+  affordability filter and the highest affordable price are all judged on this net cost. A home
+  you will let out gets no deduction.
+- **100 % of the value**: Dutch banks lend at most the price, so the kosten koper have to come from
+  savings. When your equity does not cover them, the page warns instead of refusing.
+
+### Renting in the Netherlands
+
+Dutch adverts quote the kale huur (base rent), sometimes with service costs. The Dutch surcharge
+for service costs, gas, water and electricity defaults to 15 % and has its own field. A Kamernet
+rent that already includes the utilities is judged as it is.
+
+All Dutch figures are 2026 defaults and editable under "Costs and tax figures": transfer tax
+rates, starter cap, notary, valuation, advice and agent fees, NHG fee and limit, interest deduction
+rate and eigenwoningforfait. The Belastingdienst and NHG change them every year.
+
 ## Where the result shows up
 
 Each tab saves and deletes on its own. Once one is saved, its verdict appears elsewhere:
@@ -56,6 +100,8 @@ as a very cheap house. Nothing appears until the matching tab is filled in.
 An LLM can ask the same question over MCP with the `calculate_financing` tool, which returns a
 mortgage answer or a rent answer depending on the listing.
 
-> **This is an estimate, not financial advice.** The Grunderwerbsteuer rates ship as editable
-> defaults and Bundesländer change them from time to time, so check the figure for your state and
-> get a binding offer from your bank before committing to anything.
+> **This is an estimate, not financial advice.** The Grunderwerbsteuer rates and the Dutch figures
+> ship as editable defaults, and Bundesländer, the Belastingdienst and NHG change them from time to
+> time. Check the figures that apply to you and get a binding offer from your bank (in the
+> Netherlands: a mortgage adviser, who also works out your maximum mortgage from the Nibud income
+> tables, which this page does not model) before committing to anything.

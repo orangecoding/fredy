@@ -44,6 +44,8 @@
  * @property {number} [notaryPct] Notar + Grundbuch in percent.
  * @property {number} [maklerPct] Buyer's share of the agent commission in percent.
  * @property {number} [purchasePriceThreshold] Below this a listing is treated as a rental.
+ * @property {'de'|'nl'} [country] Whose purchase rules apply. Attached from the user's country setting on read, never stored.
+ * @property {Object} [nl] The user's own Dutch figures and choices (starter, ownerOccupied, nhg, fees, rates); missing ones fall back to NL_FINANCE_DEFAULTS.
  * @property {RateScenario[]} scenarios
  */
 
@@ -52,6 +54,7 @@
  *
  * @typedef {Object} RentParams
  * @property {number} nebenkostenPct Surcharge on the quoted cold rent that makes it warm, in percent.
+ * @property {number} [nlSurchargePct] The same for a Dutch rent (service costs and utilities), used under Dutch rules.
  */
 
 /**

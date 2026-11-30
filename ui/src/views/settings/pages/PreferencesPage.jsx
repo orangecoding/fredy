@@ -12,11 +12,37 @@ import SettingsSaveBar from '../../../components/settingsShell/SettingsSaveBar.j
 import { useUnsavedWarning } from '../../../hooks/useUnsavedWarning.js';
 import { errorMessage } from '../../../services/xhr';
 import { useActions, useSelector, useIsLoading } from '../../../services/state/store';
-import { useTranslation, availableLanguages } from '../../../services/i18n/i18n.jsx';
+import { useTranslation, useLocale, availableLanguages } from '../../../services/i18n/i18n.jsx';
+import { flagFor } from '../../../services/countryFlags.js';
+import { selectableCountries } from '../../../hooks/useProviderCountries.js';
 import { normalizeTheme } from '../../../services/theme/theme.js';
 import './PreferencesPage.less';
 
 const { Text } = Typography;
+
+/**
+ * Which financing rules a country selects, as the note under the picker words it. Only the
+ * Netherlands has rules of its own; every other country is calculated with the German ones.
+ */
+const FINANCE_NOTES = Object.freeze({
+  nl: (t) => t('settings.countryFinanceNl'),
+  default: (t) => t('settings.countryFinanceDe'),
+});
+
+/**
+ * A country's name in the reader's language, from the browser rather than from the locale files.
+ *
+ * @param {string} code ISO 3166-1 alpha-2.
+ * @param {string} locale
+ * @returns {string}
+ */
+function countryName(code, locale) {
+  try {
+    return new Intl.DisplayNames([locale], { type: 'region' }).of(code.toUpperCase()) ?? code.toUpperCase();
+  } catch {
+    return code.toUpperCase();
+  }
+}
 
 /** The themes offered as a preview tile, in the order they are drawn. */
 const THEME_TILES = Object.freeze(['dark', 'light']);
@@ -60,9 +86,13 @@ const DELETION_MODES = Object.freeze([
  */
 export default function PreferencesPage() {
   const t = useTranslation();
+  const locale = useLocale();
   const actions = useActions();
 
   const language = useSelector((state) => state.userSettings.settings.language);
+  const country = useSelector((state) => state.userSettings.settings.country) ?? null;
+  const providers = useSelector((state) => state.provider);
+  const savingCountry = useIsLoading(actions.userSettings.setCountry);
   // Normalised, the same way App reads it: an unknown stored value paints the default theme, and a
   // bare `??` left both tiles unchecked and without a tab stop.
   const theme = normalizeTheme(useSelector((state) => state.userSettings.settings.theme));
@@ -185,6 +215,37 @@ export default function PreferencesPage() {
             }}
           />
         </div>
+      </SegmentPart>
+
+      {/* Applies at once, like language: the map, the address search and the finance page follow
+          it, and none of them belongs to this page's Save button. */}
+      <SegmentPart name={t('settings.country')} helpText={t('settings.countryHelp')}>
+        <span className="settingsShell__instant">
+          <span className="settingsShell__instantDot" aria-hidden="true" />
+          {t('settings.appliesImmediately')}
+        </span>
+        <Select
+          style={{ width: 260 }}
+          aria-label={t('settings.country')}
+          value={country ?? ''}
+          disabled={savingCountry}
+          optionList={[
+            { label: t('settings.countryNone'), value: '' },
+            ...selectableCountries(providers)
+              .map((code) => ({ label: `${flagFor(code)} ${countryName(code, locale)}`, value: code }))
+              .sort((a, b) => a.label.localeCompare(b.label, locale)),
+          ]}
+          onChange={async (code) => {
+            try {
+              await actions.userSettings.setCountry(code === '' ? null : code);
+            } catch (error) {
+              Toast.error(errorMessage(error, t('settings.countrySaveError')));
+            }
+          }}
+        />
+        <Text type="tertiary" size="small" className="preferencesPage__countryNote">
+          {(FINANCE_NOTES[country] ?? FINANCE_NOTES.default)(t)}
+        </Text>
       </SegmentPart>
 
       <SegmentPart name={t('settings.listingDeletion')} helpText={t('settings.listingDeletionHelp')}>

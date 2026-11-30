@@ -121,3 +121,49 @@ export const DEFAULT_NEBENKOSTEN_PCT = 25;
 
 /** Monthly buffer kept free of any debt service when recommending a rate. */
 export const DEFAULT_SAFETY_BUFFER = 200;
+
+/**
+ * The Dutch purchase and mortgage figures, as of 2026.
+ *
+ * Every one of them is a default the user can overwrite in the profile, the way the German
+ * Grunderwerbsteuer table is: the Belastingdienst, NHG and the notaries change them every year,
+ * and a stale default must never be what stands between a user and a correct answer.
+ *
+ * - `transferTaxPct` / `investorTransferTaxPct`: overdrachtsbelasting for a home the buyer will
+ *   live in, and for anything else. `starterPriceCap`: the startersvrijstelling (18 to 34, first
+ *   home, living in it) makes it 0 % up to this price.
+ * - `notaryFee`, `valuationFee`, `adviceFee`: the fixed kosten koper - leveringsakte and
+ *   hypotheekakte, taxatierapport, hypotheekadvies. Fixed amounts rather than percentages, which
+ *   is the one structural difference to the German Kaufnebenkosten.
+ * - `nhgFeePct` / `nhgLimit`: the Nationale Hypotheek Garantie, a one-off fee on purchases up to the
+ *   limit, in exchange for a lower rate.
+ * - `termYears`: Dutch mortgages are annuities repaid in full over 30 years; only then is the
+ *   interest deductible.
+ * - `deductionRatePct`: the rate mortgage interest is deducted at (hypotheekrenteaftrek), capped
+ *   at the first income tax bracket. `eigenwoningforfaitPct`: the notional income from owning the
+ *   home, a share of its WOZ value, which is set against the deduction.
+ * - `maxLoanToValuePct`: banks lend at most the value of the home, so the kosten koper have to come
+ *   from the buyer's own money.
+ */
+export const NL_FINANCE_DEFAULTS = Object.freeze({
+  transferTaxPct: 2,
+  investorTransferTaxPct: 8,
+  starterPriceCap: 555000,
+  notaryFee: 2000,
+  valuationFee: 750,
+  adviceFee: 2500,
+  buyerAgentFee: 0,
+  nhgFeePct: 0.4,
+  nhgLimit: 470000,
+  termYears: 30,
+  deductionRatePct: 37.56,
+  eigenwoningforfaitPct: 0.35,
+  maxLoanToValuePct: 100,
+});
+
+/**
+ * The surcharge on a Dutch rent: servicekosten plus gas, water and electricity on top of the kale
+ * huur. Lower than the German Nebenkosten share, because a Dutch advert more often states the
+ * service costs with the rent already.
+ */
+export const DEFAULT_NL_RENT_SURCHARGE_PCT = 15;

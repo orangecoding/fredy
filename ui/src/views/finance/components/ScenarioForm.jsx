@@ -36,8 +36,11 @@ const MAX_SCENARIOS = SCENARIO_COLOR_COUNT + 1;
  *
  * @param {Object} props
  * @param {import('../../../types/finance.js').RateScenario[]} props.scenarios What the user entered.
- * @param {Array<{monthlyPayment: number, tilgung: number}>} [props.computed] The same scenarios as
- *   the server calculated them, used to fill in the field the user left blank.
+ * @param {Array<{monthlyPayment: number, tilgung: number, termYears: (number|null)}>} [props.computed]
+ *   The same scenarios as the server calculated them, used to fill in the field the user left blank.
+ *   A scenario the server reports with a `termYears` is a loan with a fixed term (the Dutch
+ *   annuity): its instalment follows from the term, so there is no Tilgung to set, and a typed
+ *   instalment can be handed back to the term.
  * @param {(scenarios: Array) => void} props.onChange
  */
 export default function ScenarioForm({ scenarios, computed = [], onChange }) {
@@ -79,81 +82,102 @@ export default function ScenarioForm({ scenarios, computed = [], onChange }) {
 
   return (
     <SegmentPart name={t('finance.form.scenariosTitle')} helpText={t('finance.form.scenariosHelp')} helpMode="popover">
-      {scenarios.map((scenario, index) => (
-        <div className="scenarioRow" key={scenario.id ?? index}>
-          <span
-            className="scenarioRow__swatch"
-            style={{ backgroundColor: palette[index % palette.length] }}
-            aria-hidden="true"
-          />
-          <div className="financeForm__fields scenarioRow__fields">
-            <NumberField
-              label={t('finance.form.interestRate')}
-              value={scenario.annualRate}
-              step={0.1}
-              max={100}
-              suffix="%"
-              help={t('finance.form.interestRateHelp')}
-              onChange={(annualRate) =>
-                update(index, {
-                  annualRate,
-                  label: `${annualRate} %`,
-                  // A pinned instalment stays pinned; the Tilgung it now implies is recomputed
-                  // server-side and synced back. Keep the last known value rather than nulling it.
-                  tilgung:
-                    scenario.monthlyPayment != null ? (computed[index]?.tilgung ?? scenario.tilgung) : scenario.tilgung,
-                })
-              }
+      {scenarios.map((scenario, index) => {
+        const termYears = computed[index]?.termYears ?? null;
+        return (
+          <div className="scenarioRow" key={scenario.id ?? index}>
+            <span
+              className="scenarioRow__swatch"
+              style={{ backgroundColor: palette[index % palette.length] }}
+              aria-hidden="true"
             />
-            <NumberField
-              label={t('finance.form.tilgung')}
-              value={scenario.tilgung ?? computed[index]?.tilgung ?? null}
-              step={0.1}
-              max={100}
-              suffix="%"
-              help={t('finance.form.tilgungHelp')}
-              onChange={(tilgung) => setTilgung(index, tilgung)}
-            />
-            <NumberField
-              label={t('finance.form.fixedYears')}
-              value={scenario.fixedYears}
-              step={1}
-              max={40}
-              suffix={t('finance.form.yearsSuffix')}
-              help={t('finance.form.fixedYearsHelp')}
-              onChange={(fixedYears) => update(index, { fixedYears })}
-            />
-            <NumberField
-              label={t('finance.form.monthlyPayment')}
-              value={Math.round(scenario.monthlyPayment ?? computed[index]?.monthlyPayment ?? 0)}
-              step={50}
-              suffix="€"
-              help={t('finance.form.monthlyPaymentHelp')}
-              onChange={(monthlyPayment) => setPayment(index, monthlyPayment)}
-            />
-            <NumberField
-              label={t('finance.form.sondertilgung')}
-              value={scenario.sondertilgungPerYear ?? 0}
-              step={500}
-              suffix="€"
-              help={t('finance.form.sondertilgungHelp')}
-              onChange={(sondertilgungPerYear) => update(index, { sondertilgungPerYear })}
-            />
-          </div>
-          {scenarios.length > 1 && (
-            <Tooltip content={t('finance.form.removeScenario')}>
-              <Button
-                theme="borderless"
-                type="tertiary"
-                size="small"
-                icon={<IconDelete />}
-                aria-label={t('finance.form.removeScenario')}
-                onClick={() => remove(index)}
+            <div className="financeForm__fields scenarioRow__fields">
+              <NumberField
+                label={t('finance.form.interestRate')}
+                value={scenario.annualRate}
+                step={0.1}
+                max={100}
+                suffix="%"
+                help={t('finance.form.interestRateHelp')}
+                onChange={(annualRate) =>
+                  update(index, {
+                    annualRate,
+                    label: `${annualRate} %`,
+                    // A pinned instalment stays pinned; the Tilgung it now implies is recomputed
+                    // server-side and synced back. Keep the last known value rather than nulling it.
+                    tilgung:
+                      scenario.monthlyPayment != null
+                        ? (computed[index]?.tilgung ?? scenario.tilgung)
+                        : scenario.tilgung,
+                  })
+                }
               />
-            </Tooltip>
-          )}
-        </div>
-      ))}
+              {termYears == null && (
+                <NumberField
+                  label={t('finance.form.tilgung')}
+                  value={scenario.tilgung ?? computed[index]?.tilgung ?? null}
+                  step={0.1}
+                  max={100}
+                  suffix="%"
+                  help={t('finance.form.tilgungHelp')}
+                  onChange={(tilgung) => setTilgung(index, tilgung)}
+                />
+              )}
+              <NumberField
+                label={t('finance.form.fixedYears')}
+                value={scenario.fixedYears}
+                step={1}
+                max={40}
+                suffix={t('finance.form.yearsSuffix')}
+                help={t('finance.form.fixedYearsHelp')}
+                onChange={(fixedYears) => update(index, { fixedYears })}
+              />
+              <NumberField
+                label={t('finance.form.monthlyPayment')}
+                value={Math.round(scenario.monthlyPayment ?? computed[index]?.monthlyPayment ?? 0)}
+                step={50}
+                suffix="€"
+                help={
+                  termYears == null
+                    ? t('finance.form.monthlyPaymentHelp')
+                    : t('finance.form.monthlyPaymentTermHelp', { years: String(termYears) })
+                }
+                onChange={(monthlyPayment) => setPayment(index, monthlyPayment)}
+              />
+              {termYears != null && scenario.monthlyPayment != null && (
+                <Button
+                  theme="borderless"
+                  size="small"
+                  className="scenarioRow__reset"
+                  onClick={() => update(index, { monthlyPayment: null })}
+                >
+                  {t('finance.form.resetToTerm', { years: String(termYears) })}
+                </Button>
+              )}
+              <NumberField
+                label={t('finance.form.sondertilgung')}
+                value={scenario.sondertilgungPerYear ?? 0}
+                step={500}
+                suffix="€"
+                help={t('finance.form.sondertilgungHelp')}
+                onChange={(sondertilgungPerYear) => update(index, { sondertilgungPerYear })}
+              />
+            </div>
+            {scenarios.length > 1 && (
+              <Tooltip content={t('finance.form.removeScenario')}>
+                <Button
+                  theme="borderless"
+                  type="tertiary"
+                  size="small"
+                  icon={<IconDelete />}
+                  aria-label={t('finance.form.removeScenario')}
+                  onClick={() => remove(index)}
+                />
+              </Tooltip>
+            )}
+          </div>
+        );
+      })}
 
       {scenarios.length < MAX_SCENARIOS && (
         <Button theme="borderless" icon={<IconPlus />} onClick={add} className="scenarioRow__add">

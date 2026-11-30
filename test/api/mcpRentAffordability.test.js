@@ -154,3 +154,43 @@ describe('list_listings across currencies', () => {
     expect(queryListings.mock.calls.at(-1)[0]).toMatchObject({ currencyFilter: 'CHF', maxPrice: 2000 });
   });
 });
+
+describe('calculate_financing follows the country setting', () => {
+  // The rules come from the user's `country` setting, the same as on the finance page, so a model
+  // asking about a Dutch home gets the Dutch answer: kosten koper, a 30-year annuity, the net cost.
+  it('answers a Dutch purchase with kosten koper, the term and the net cost after the deduction', async () => {
+    getUserSettings.mockReturnValue({
+      country: 'nl',
+      finance_profile: { ...HOUSEHOLD, financing: { equity: 40000, scenarios: [{ annualRate: 3.8 }] } },
+    });
+    getListingById.mockReturnValue({
+      id: 'nl1',
+      title: 'Appartement',
+      price: 400000,
+      currency: 'EUR',
+      dealType: 'buy',
+    });
+
+    const md = textOf(await callTool('calculate_financing', { listingId: 'nl1' }));
+
+    expect(md).toContain('Net monthly cost **');
+    expect(md).toContain('- **Overdrachtsbelasting:** 8.000 EUR');
+    expect(md).toContain('annuity over 30 years');
+    expect(md).toContain('- **Mortgage interest deduction (first month):**');
+    expect(md).not.toContain('Grunderwerbsteuer');
+  });
+
+  it('keeps the German answer without a country', async () => {
+    getUserSettings.mockReturnValue({
+      finance_profile: { ...HOUSEHOLD, financing: { equity: 80000, bundesland: 'NW' } },
+    });
+    getListingById.mockReturnValue({ id: 'de1', title: 'Wohnung', price: 400000, currency: 'EUR', dealType: 'buy' });
+
+    const md = textOf(await callTool('calculate_financing', { listingId: 'de1' }));
+
+    expect(md).toContain('Monthly rate **');
+    expect(md).toContain('- **Grunderwerbsteuer:** 26.000 EUR');
+    expect(md).toContain('% Tilgung');
+    expect(md).not.toContain('Overdrachtsbelasting');
+  });
+});

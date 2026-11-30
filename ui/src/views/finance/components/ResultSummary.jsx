@@ -33,6 +33,11 @@ export default function ResultSummary({ result }) {
   }
 
   const primary = result.financing.primary;
+  // Where the rules grant a tax deduction (the Dutch mortgage interest deduction), the household
+  // pays the instalment less it, and that net figure is what every verdict is judged on. Read off
+  // the result rather than off the country, so a figure is shown exactly when there is one.
+  const netRate = primary.netMonthlyPayment ?? primary.monthlyPayment;
+  const deducted = (primary.taxBenefit ?? 0) > 0;
   const debtFree = result.debtFreeAges
     .filter((person) => person.ageWhenDebtFree != null)
     .map((person) => `${person.label} ${person.ageWhenDebtFree}`)
@@ -77,7 +82,7 @@ export default function ResultSummary({ result }) {
         <VerdictBanner
           verdict={result.verdict}
           share={result.rateShareOfNetIncome}
-          monthlyRate={primary.monthlyPayment}
+          monthlyRate={netRate}
           recommendedRate={result.recommendation.recommendedRate}
           maxPrice={result.recommendation.maxAffordablePrice}
           // A verdict of "affordable" normally needs no advice. It still does when the chosen
@@ -95,10 +100,20 @@ export default function ResultSummary({ result }) {
 
       <Row gutter={[16, 16]} className="finance__kpi-row">
         <Col xs={24} sm={12}>
+          {/* One card either way: with a deduction it leads with the net cost, which is what the
+              verdict is judged on, and names the instalment and the deduction beside it. */}
           <KpiCard
-            title={t('finance.kpi.monthlyRate')}
-            value={hasLoan ? formatEuro(primary.monthlyPayment, locale) : noData}
-            description={t('finance.kpi.monthlyRateDesc', { tilgung: String(primary.tilgung) })}
+            title={deducted ? t('finance.nl.netMonthly') : t('finance.kpi.monthlyRate')}
+            value={hasLoan ? formatEuro(netRate, locale) : noData}
+            description={
+              deducted
+                ? t('finance.nl.netMonthlyDesc', {
+                    gross: formatEuro(primary.monthlyPayment, locale),
+                    benefit: formatEuro(primary.taxBenefit, locale),
+                    years: String(primary.termYears ?? '-'),
+                  })
+                : t('finance.kpi.monthlyRateDesc', { tilgung: String(primary.tilgung) })
+            }
           />
         </Col>
         <Col xs={24} sm={12}>

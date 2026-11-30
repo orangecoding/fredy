@@ -9,7 +9,7 @@ import { SegmentPart } from '../../../components/segment/SegmentPart.jsx';
 import { FieldLabel, NumberField } from './ProfileForm.jsx';
 import BudgetChart from '../charts/BudgetChart.jsx';
 import { formatEuro } from '../../../components/cards/chartTheme.js';
-import { DEFAULT_NEBENKOSTEN_PCT } from '../../../services/finance/constants.js';
+import { DEFAULT_NEBENKOSTEN_PCT, DEFAULT_NL_RENT_SURCHARGE_PCT } from '../../../services/finance/constants.js';
 import { rentCeilingFacts } from '../../../services/finance/rentBasis.js';
 import { useTranslation, useLocale } from '../../../services/i18n/i18n.jsx';
 
@@ -17,6 +17,24 @@ import './FinanceForms.less';
 import './RentPanel.less';
 
 const { Text } = Typography;
+
+/**
+ * The rent surcharge field per place the rules keep it: the German Nebenkosten, or the Dutch service
+ * costs and utilities, stored apart so switching the country never overwrites either. Which one the
+ * user's rules use comes from the server (`rentSurchargeField`).
+ */
+const RENT_SURCHARGES = Object.freeze({
+  nebenkostenPct: (t) => ({
+    label: t('finance.rent.nebenkosten'),
+    help: t('finance.rent.nebenkostenHelp', { pct: String(DEFAULT_NEBENKOSTEN_PCT) }),
+    defaultPct: DEFAULT_NEBENKOSTEN_PCT,
+  }),
+  nlSurchargePct: (t) => ({
+    label: t('finance.rent.nlSurcharge'),
+    help: t('finance.rent.nlSurchargeHelp', { pct: String(DEFAULT_NL_RENT_SURCHARGE_PCT) }),
+    defaultPct: DEFAULT_NL_RENT_SURCHARGE_PCT,
+  }),
+});
 
 /**
  * The renting half of the finance page: one input, and the ceilings it produces.
@@ -32,10 +50,12 @@ const { Text } = Typography;
  * @param {import('../../../types/finance.js').FinanceProfile} props.profile
  * @param {Object|null} props.budget The household budget for the current draft.
  * @param {import('../../../types/finance.js').RentThresholds|null} props.thresholds Rent ceilings for the draft.
+ * @param {string} [props.surchargeField] Where the user's rules keep the rent surcharge, from the server.
  * @param {(patch: Object) => void} props.onChange Shallow-merged into profile.renting.
  */
-export default function RentPanel({ profile, budget, thresholds, onChange }) {
+export default function RentPanel({ profile, budget, thresholds, surchargeField = 'nebenkostenPct', onChange }) {
   const t = useTranslation();
+  const surcharge = (RENT_SURCHARGES[surchargeField] ?? RENT_SURCHARGES.nebenkostenPct)(t);
   const locale = useLocale();
 
   // None of these five is self-explanatory from its label alone: two pairs of ceilings measured on
@@ -57,15 +77,15 @@ export default function RentPanel({ profile, budget, thresholds, onChange }) {
         {/* Left blank on purpose falls back to the default surcharge, so a user who does not
             know their Nebenkosten still gets a realistic warm rent instead of a cold one. */}
         <NumberField
-          label={t('finance.rent.nebenkosten')}
-          value={profile.renting?.nebenkostenPct ?? null}
+          label={surcharge.label}
+          value={profile.renting?.[surchargeField] ?? null}
           step={1}
           max={100}
           suffix="%"
           allowEmpty
-          placeholder={String(DEFAULT_NEBENKOSTEN_PCT)}
-          help={t('finance.rent.nebenkostenHelp', { pct: String(DEFAULT_NEBENKOSTEN_PCT) })}
-          onChange={(nebenkostenPct) => onChange({ nebenkostenPct })}
+          placeholder={String(surcharge.defaultPct)}
+          help={surcharge.help}
+          onChange={(value) => onChange({ [surchargeField]: value })}
         />
       </div>
 

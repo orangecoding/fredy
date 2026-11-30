@@ -109,6 +109,11 @@ export default function FinanceCalculator() {
   const [searchParams] = useSearchParams();
   const { profile: storedProfile, stored, anyComplete } = useFinanceProfile();
   const pois = useSelector((state) => state.tracking.pois);
+  // Whose purchase rules the stored profile was summarised with, until the draft's own calculation
+  // says which it used. Both come from the server, so the form and the answer beside it always
+  // follow the same rules.
+  const summaryCountry = useSelector((state) => state.finance.summary?.country);
+  const summarySurchargeField = useSelector((state) => state.finance.summary?.rentSurchargeField);
 
   // Never `{}`: the Buy tab dereferences `draft.financing.scenarios`, and there is no error
   // boundary in the app, so one failed profile-summary request would blank the whole page. The
@@ -120,6 +125,8 @@ export default function FinanceCalculator() {
   // server-side - the browser holds no finance math - so one request answers every panel here.
   const [draftSummary, setDraftSummary] = React.useState(null);
   const result = draftSummary?.result ?? null;
+  const country = draftSummary?.country ?? summaryCountry ?? 'de';
+  const rentSurchargeField = draftSummary?.rentSurchargeField ?? summarySurchargeField ?? 'nebenkostenPct';
   // Which section has a request in flight, so only the button that was clicked spins.
   const [saving, setSaving] = React.useState(null);
   const [deleting, setDeleting] = React.useState(null);
@@ -361,6 +368,7 @@ export default function FinanceCalculator() {
               profile={draft}
               budget={draftSummary?.budget ?? null}
               thresholds={draftSummary?.thresholds?.rent ?? null}
+              surchargeField={rentSurchargeField}
               onChange={patchRenting}
             />
 
@@ -389,6 +397,9 @@ export default function FinanceCalculator() {
                 costs={result?.financing?.closingCosts ?? null}
                 totalCost={result?.financing?.totalCost ?? null}
                 loanAmount={result?.financing?.loanAmount ?? null}
+                country={country}
+                settings={result?.financing?.settings ?? null}
+                exceedsMaxLoanToValue={result?.financing?.exceedsMaxLoanToValue === true}
                 onChange={patchFinancing}
               />
               <ScenarioForm
@@ -413,7 +424,10 @@ export default function FinanceCalculator() {
               </SegmentPart>
 
               <SegmentPart name={t('finance.section.budget')} helpText={t('finance.section.budgetHelp')}>
-                <BudgetChart budget={result?.budget} monthlyRate={primary?.monthlyPayment ?? 0} />
+                <BudgetChart
+                  budget={result?.budget}
+                  monthlyRate={primary?.netMonthlyPayment ?? primary?.monthlyPayment ?? 0}
+                />
               </SegmentPart>
             </Col>
           </Row>

@@ -72,6 +72,10 @@ export function useCountriesForProviders(providerData) {
 export function useProviderCountries() {
   const providers = useSelector((state) => state.provider);
   const jobs = useSelector((state) => state.jobsData.jobs);
+  // The country the user said they are looking in (Settings → Preferences), the same addition the
+  // server makes to address lookups. Without it the map could not be panned to a country no job
+  // searches yet, and the address search beside it would not find anything there either.
+  const ownCountry = useSelector((state) => state.userSettings?.settings?.country);
 
   return useMemo(() => {
     const ids = new Set();
@@ -82,6 +86,40 @@ export function useProviderCountries() {
         }
       }
     }
-    return countriesOf(providers, ids);
-  }, [providers, jobs]);
+    return withOwnCountry(ids.size > 0 ? countriesOf(providers, ids) : [], ownCountry);
+  }, [providers, jobs, ownCountry]);
+}
+
+/**
+ * The countries of the user's jobs with their own country added, sorted and without repeats.
+ *
+ * @param {string[]} fromJobs Empty when the user has no jobs.
+ * @param {unknown} ownCountry The `country` setting, if any.
+ * @returns {string[]} Never empty: no jobs and no setting is the default, as before.
+ */
+export function withOwnCountry(fromJobs, ownCountry) {
+  const codes = new Set(fromJobs);
+  if (typeof ownCountry === 'string' && /^[a-z]{2}$/.test(ownCountry)) {
+    codes.add(ownCountry);
+  }
+  return codes.size === 0 ? [...DEFAULT_COUNTRIES] : [...codes].sort();
+}
+
+/**
+ * The countries a user can say they are looking in: every country a provider declares it covers,
+ * read off the provider list the app already holds. The server derives the same list from the same
+ * declarations (`getProviderCountries`) and refuses anything else, so a provider for a new
+ * country makes it selectable with no edit here.
+ *
+ * @param {Array<{countries?: string[]}>|null|undefined} providers
+ * @returns {string[]}
+ */
+export function selectableCountries(providers) {
+  const codes = new Set();
+  for (const provider of providers ?? []) {
+    for (const code of provider?.countries ?? []) {
+      if (typeof code === 'string' && /^[a-z]{2}$/.test(code)) codes.add(code);
+    }
+  }
+  return [...codes];
 }
