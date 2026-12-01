@@ -118,6 +118,21 @@ describe('login hardening', () => {
     });
   });
 
+  describe('logging', () => {
+    it('never writes the submitted password to the log on a failed login', async () => {
+      const logger = (await import('../../lib/services/logger.js')).default;
+      const error = vi.spyOn(logger, 'error').mockImplementation(() => {});
+      const reply = makeReply();
+      await routes['POST /'](requestFrom('10.5.0.1', 'alice', 'my-other-site-password'), reply);
+      expect(reply.statusCode).toBe(401);
+      expect(error).toHaveBeenCalled();
+      for (const args of error.mock.calls) {
+        expect(args.join(' ')).not.toContain('my-other-site-password');
+      }
+      error.mockRestore();
+    });
+  });
+
   describe('user enumeration', () => {
     it('answers 401 alike for an unknown user and a wrong password', async () => {
       const unknown = makeReply();
