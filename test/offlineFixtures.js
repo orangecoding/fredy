@@ -6,6 +6,7 @@
 import { readFile } from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { EMPTY_PAGE, routeFixture } from '../tools/testFixtures/providers/index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURES_DIR = path.join(__dirname, 'testFixtures');
@@ -122,6 +123,29 @@ function providerFromExtractorName(options) {
 }
 
 /**
+ * The recording a provider's fixture module routes a url to (see
+ * `tools/testFixtures/providers/index.js`): the file's content, an empty page for a page past the
+ * end of the recording, or undefined for a provider without a module.
+ *
+ * @param {string} url
+ * @returns {Promise<string|undefined>}
+ */
+async function readRoutedFixture(url) {
+  let hostname;
+  try {
+    hostname = new URL(url).hostname;
+  } catch {
+    return undefined;
+  }
+  const routed = routeFixture(hostnameToProvider[hostname], url);
+  if (routed === undefined) return undefined;
+  if (routed === EMPTY_PAGE) return '';
+  const content = await tryReadFile(path.join(FIXTURES_DIR, routed));
+  if (content == null) throw new Error(`Missing fixture: ${routed}`);
+  return content;
+}
+
+/**
  * Returns fixture HTML for the given URL by mapping hostname → provider name,
  * then distinguishing list vs detail pages by comparing the URL path against
  * the configured list URL path from testProvider.json.
@@ -145,6 +169,8 @@ export async function readFixture(url, options) {
   }
 
   const providerName = hostnameToProvider[hostname];
+  const routed = await readRoutedFixture(url);
+  if (routed !== undefined) return routed;
   if (!providerName) {
     // aggregators link to partner portals, so their detail fixture sits under an unknown hostname
     const detailProvider = providerFromExtractorName(options);
@@ -259,14 +285,11 @@ export function buildFetchMock() {
       return { ok: true, status: 200, text: async () => html };
     }
 
-    // Kamernet's result page over plain HTTP. One page is recorded; a later one is answered empty,
-    // which the provider reads as the end of the search.
-    if (new URL(urlStr).hostname === 'kamernet.nl') {
-      const page = new URL(urlStr).searchParams.get('pageNo') ?? '1';
-      if (page !== '1') return { ok: true, status: 200, text: async () => '' };
-      const html = await tryReadFile(path.join(FIXTURES_DIR, 'kamernet.html'));
-      if (html == null) throw new Error('Missing Kamernet fixture: kamernet.html');
-      return { ok: true, status: 200, text: async () => html };
+    // A provider that reads its pages over plain HTTP and has a fixture module (Kamernet) is
+    // answered by that module's routing, like its browser-read siblings in readFixture.
+    const routedPage = await readRoutedFixture(urlStr);
+    if (routedPage !== undefined) {
+      return { ok: true, status: 200, text: async () => routedPage };
     }
 
     if (new URL(urlStr).hostname === 'www.domiporta.pl') {

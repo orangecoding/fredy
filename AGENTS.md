@@ -327,7 +327,7 @@ Job creation is a draft-based interview, not a single call: `lib/mcp/jobDraftSto
 - **Lint / format** - oxlint (`.oxlintrc.json`) and oxfmt (`.oxfmtrc.json`), both from the oxc toolchain. There is no ESLint and no Prettier; `eslint-disable` comments still work because oxlint reads them
 - **Copyright header** required on all `.js` files - enforced by `lint-staged` pre-commit hook via `copyright.js`
 - **`NoNewListingsWarning`** (`lib/errors.js`) is used as control flow to short-circuit the pipeline (not an error)
-- **Test fixtures** in `test/testFixtures/` - HTML/JSON snapshots per provider; `TEST_MODE=offline` mocks `puppeteerExtractor` and global `fetch` via `test/offlineFixtures.js`
+- **Test fixtures** in `test/testFixtures/` - HTML/JSON snapshots per provider; `TEST_MODE=offline` mocks `puppeteerExtractor` and global `fetch` via `test/offlineFixtures.js`. A provider with a fixture module in `tools/testFixtures/providers/` (funda, pararius, kamernet) owns both halves of its fixtures: `record` (what `yarn test:download-fixtures` saves) and `route(url)` (which recording answers a url, `EMPTY_PAGE` past the end of a search). New providers should add one rather than special cases in the recorder or the offline mocks
 - **`conf/config.json`** is the only runtime config file; created with defaults if missing
 
 ## Coding
