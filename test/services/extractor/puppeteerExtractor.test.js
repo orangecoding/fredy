@@ -128,6 +128,22 @@ describe('launchBrowser fingerprint platform', () => {
   });
 });
 
+describe('launchBrowser window size on CloakBrowser', () => {
+  beforeEach(() => {
+    usesClearcoteMock.mockReturnValue(false);
+    launchMock.mockReset();
+    launchMock.mockResolvedValue({ close: async () => {} });
+  });
+
+  it("lets pages take the window's size instead of the viewport CloakBrowser would emulate", async () => {
+    await launchBrowser('https://www.immowelt.de/', {});
+
+    const options = launchMock.mock.calls[0][0];
+    expect(options.args.some((arg) => arg.startsWith('--window-size='))).toBe(true);
+    expect(options.launchOptions).toEqual({ defaultViewport: null });
+  });
+});
+
 describe('launchBrowser on Clearcote', () => {
   const originalPlatform = process.platform;
 
