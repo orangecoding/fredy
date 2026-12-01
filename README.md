@@ -142,7 +142,10 @@ the account ends with the old password.
 -   **Blacklist per job**: listings containing one of its terms are dropped, ignoring case. A plain
     term matches anywhere, also inside longer words. `"tausch"` in double quotes matches only the
     whole word, and `!unbefristet` is an exception the other terms ignore, so `befristet` plus
-    `!unbefristet` drops "befristet bis 2027" but keeps "unbefristet".
+    `!unbefristet` drops "befristet bis 2027" but keeps "unbefristet". On Kleinanzeigen the blacklist
+    also sees the ad's "Tauschangebot: Nur Tausch", so `nur tausch` drops swap-only flats even when
+    their text never mentions it. That attribute is only on the ad page, so it needs provider details
+    for Kleinanzeigen and the blacklist applied to the full advert (Settings, Listing details).
 -   **Location exclusions per job**: enter district names or postal codes beside the job's blacklist
     to reject new listings whose address contains them, ignoring case. Each search has its own list.
     Addresses are checked before and after detail enrichment; unknown addresses remain allowed.
