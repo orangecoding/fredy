@@ -57,15 +57,15 @@ export async function record({ runConfig, launchBrowser, closeBrowser, puppeteer
 }
 
 /**
+ * Funda has no empty page: asked for a page past the end, it serves the last page it has, and the
+ * provider tells that apart by the page number in the payload. The recorded page names page 1, so
+ * it answers every result page, and a later page reads the way the live site's would.
+ *
  * @param {URL} url
- * @param {symbol} emptyPage
- * @returns {string|symbol|undefined}
+ * @returns {string|undefined}
  */
-export function route(url, emptyPage) {
+export function route(url) {
   if (url.pathname.includes('/detail/')) return 'funda_detail.html';
-  if (url.pathname.startsWith('/zoeken/')) {
-    // One result page is recorded; a later one is past its end.
-    return Number(url.searchParams.get('search_result') ?? 1) > 1 ? emptyPage : 'funda.html';
-  }
+  if (url.pathname.startsWith('/zoeken/')) return 'funda.html';
   return undefined;
 }

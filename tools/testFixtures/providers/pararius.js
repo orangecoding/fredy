@@ -68,9 +68,8 @@ const PAGE_SEGMENT = /\/page-(\d+)\/?$/;
  * @returns {string|symbol|undefined}
  */
 export function route(url, emptyPage) {
-  // A search reads `/huurwoningen/<city>…` (or `/apartments/<city>…` in English), an advert
-  // `/<kind>-te-huur/<city>/<id>/<street>`.
-  if (/^\/(huurwoningen|apartments)\//.test(url.pathname)) {
+  // A search reads `/huurwoningen/<city>…`, an advert `/<kind>-te-huur/<city>/<id>/<street>`.
+  if (/^\/huurwoningen\//.test(url.pathname)) {
     const page = Number(url.pathname.match(PAGE_SEGMENT)?.[1] ?? 1);
     return page > 1 ? emptyPage : 'pararius.html';
   }

@@ -127,17 +127,12 @@ function providerFromExtractorName(options) {
  * `tools/testFixtures/providers/index.js`): the file's content, an empty page for a page past the
  * end of the recording, or undefined for a provider without a module.
  *
- * @param {string} url
+ * @param {string|undefined} providerName The provider the url's host belongs to.
+ * @param {URL} url Already parsed by the caller.
  * @returns {Promise<string|undefined>}
  */
-async function readRoutedFixture(url) {
-  let hostname;
-  try {
-    hostname = new URL(url).hostname;
-  } catch {
-    return undefined;
-  }
-  const routed = routeFixture(hostnameToProvider[hostname], url);
+async function readRoutedFixture(providerName, url) {
+  const routed = routeFixture(providerName, url);
   if (routed === undefined) return undefined;
   if (routed === EMPTY_PAGE) return '';
   const content = await tryReadFile(path.join(FIXTURES_DIR, routed));
@@ -155,21 +150,20 @@ async function readRoutedFixture(url) {
  * @returns {Promise<string|null>} the fixture content or null when none is available
  */
 export async function readFixture(url, options) {
-  let hostname, pathname;
+  let parsed;
   try {
-    const parsed = new URL(url);
-    hostname = parsed.hostname;
-    pathname = parsed.pathname;
+    parsed = new URL(url);
   } catch {
     return null;
   }
+  const { hostname, pathname } = parsed;
 
   if (IDEALISTA_PAGES[hostname] != null) {
     return tryReadFile(path.join(FIXTURES_DIR, IDEALISTA_PAGES[hostname]));
   }
 
   const providerName = hostnameToProvider[hostname];
-  const routed = await readRoutedFixture(url);
+  const routed = await readRoutedFixture(providerName, parsed);
   if (routed !== undefined) return routed;
   if (!providerName) {
     // aggregators link to partner portals, so their detail fixture sits under an unknown hostname
@@ -239,6 +233,8 @@ const FETCHED_PAGE_HOSTS = [
   'www.idealista.pt',
   'tecnocasa.it',
   'tecnorete.it',
+  // Answered by its fixture module through readFixture, like the extractor-read providers.
+  'kamernet.nl',
 ];
 
 /** The app's api, on any of its three national hosts. `<cc>` follows the version in every path. */
@@ -283,13 +279,6 @@ export function buildFetchMock() {
       const html = await tryReadFile(path.join(FIXTURES_DIR, file));
       if (html == null) throw new Error(`Missing Gratka fixture: ${file}`);
       return { ok: true, status: 200, text: async () => html };
-    }
-
-    // A provider that reads its pages over plain HTTP and has a fixture module (Kamernet) is
-    // answered by that module's routing, like its browser-read siblings in readFixture.
-    const routedPage = await readRoutedFixture(urlStr);
-    if (routedPage !== undefined) {
-      return { ok: true, status: 200, text: async () => routedPage };
     }
 
     if (new URL(urlStr).hostname === 'www.domiporta.pl') {
