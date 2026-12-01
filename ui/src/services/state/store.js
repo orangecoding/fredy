@@ -829,6 +829,31 @@ export const useFredyState = create(
             }
           },
           /**
+           * Store the country this user is looking for a home in, or clear it with null.
+           *
+           * The maps and the address search read it from this slice, and the finance surfaces
+           * re-read their summary, because the country picks the purchase rules every ceiling and
+           * verdict chip is computed with.
+           *
+           * @param {string|null} country ISO 3166-1 alpha-2, lowercase.
+           * @returns {Promise<void>}
+           */
+          async setCountry(country) {
+            try {
+              await xhrPost('/api/user/settings/country', { country });
+              set((state) => ({
+                userSettings: {
+                  ...state.userSettings,
+                  settings: { ...state.userSettings.settings, country },
+                },
+              }));
+              await refreshFinanceSummary(set);
+            } catch (Exception) {
+              console.error('Error while trying to update country setting. Error:', Exception);
+              throw Exception;
+            }
+          },
+          /**
            * Store which theme this user wants the interface painted in.
            *
            * The document is repainted by App.jsx reacting to this slice rather than from here, so

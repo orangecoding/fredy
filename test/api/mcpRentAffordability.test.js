@@ -154,3 +154,59 @@ describe('list_listings across currencies', () => {
     expect(queryListings.mock.calls.at(-1)[0]).toMatchObject({ currencyFilter: 'CHF', maxPrice: 2000 });
   });
 });
+
+describe('calculate_financing follows the listing’s country', () => {
+  const dutchHousehold = { ...HOUSEHOLD, financing: { equity: 40000, scenarios: [{ annualRate: 3.8 }] } };
+
+  // A Dutch listing gets the Dutch answer: kosten koper, a 30-year annuity, the net cost.
+  it('answers a Dutch listing with kosten koper, the term and the net cost after the deduction', async () => {
+    getUserSettings.mockReturnValue({ finance_profile: dutchHousehold });
+    getListingById.mockReturnValue({
+      id: 'nl1',
+      provider: 'funda',
+      title: 'Appartement',
+      price: 400000,
+      currency: 'EUR',
+      dealType: 'buy',
+    });
+
+    const md = textOf(await callTool('calculate_financing', { listingId: 'nl1' }));
+
+    expect(md).toContain('Net monthly cost **');
+    expect(md).toContain('- **Overdrachtsbelasting:** 8.000 EUR');
+    expect(md).toContain('annuity over 30 years');
+    expect(md).toContain('- **Mortgage interest deduction (first month):**');
+    expect(md).not.toContain('Grunderwerbsteuer');
+  });
+
+  // Neither the country setting nor the calculator's rules reach a listing of another country.
+  it('keeps a German listing on the German rules for a user who models Dutch purchases', async () => {
+    getUserSettings.mockReturnValue({
+      country: 'nl',
+      finance_profile: { ...HOUSEHOLD, rulesCountry: 'nl', financing: { equity: 80000, bundesland: 'NW' } },
+    });
+    getListingById.mockReturnValue({
+      id: 'de1',
+      provider: 'immowelt',
+      title: 'Wohnung',
+      price: 400000,
+      currency: 'EUR',
+      dealType: 'buy',
+    });
+
+    const md = textOf(await callTool('calculate_financing', { listingId: 'de1' }));
+
+    expect(md).toContain('Monthly rate **');
+    expect(md).toContain('- **Grunderwerbsteuer:** 26.000 EUR');
+    expect(md).toContain('% Tilgung');
+    expect(md).not.toContain('Overdrachtsbelasting');
+  });
+
+  it('prices a bare purchase with the calculator’s rules, or the ones asked for', async () => {
+    getUserSettings.mockReturnValue({ finance_profile: { ...dutchHousehold, rulesCountry: 'nl' } });
+    expect(textOf(await callTool('calculate_financing', { purchasePrice: 400000 }))).toContain('Overdrachtsbelasting');
+    expect(textOf(await callTool('calculate_financing', { purchasePrice: 400000, rules: 'de' }))).toContain(
+      'Grunderwerbsteuer',
+    );
+  });
+});

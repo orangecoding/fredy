@@ -82,6 +82,32 @@
 }
 
 .financeForm {
+  /* The three Dutch purchase questions, one per line, above the figures they decide. */
+  &__checks {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 4px 0 16px;
+  }
+
+  /* A line under the editable Dutch figures saying which year they are from. */
+  &__note {
+    margin: 12px 0 0;
+    color: @color-muted;
+    font-size: 12px;
+  }
+
+  /* Dutch rules only: the loan would have to cover the kosten koper, which no bank lends. */
+  &__warning {
+    margin: 12px 0 0;
+    padding: 8px 12px;
+    border: 1px solid rgb(@color-warning-rgb / 40%);
+    border-radius: 6px;
+    background: rgb(@color-warning-rgb / 10%);
+    color: @color-text;
+    font-size: 13px;
+  }
+
   /*
    * One field per line, separated by a rule - the shape of every settings and admin page, and the
    * reason this one is built from the same row. Side by side in a `repeat(auto-fit, minmax(150px))`

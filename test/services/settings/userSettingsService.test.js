@@ -136,3 +136,28 @@ describe('language and theme', () => {
     expect(stored()).toMatchObject({ language: 'de', theme: 'dark' });
   });
 });
+
+describe('the country', () => {
+  // Any country a shipped provider declares, read off the providers rather than a hand-kept list.
+  it('stores a country a provider covers, and clears it with null', async () => {
+    expect((await service.updateUserSettings(ALICE, { country: 'nl' })).ok).toBe(true);
+    expect(stored().country).toBe('nl');
+
+    expect((await service.updateUserSettings(ALICE, { country: null })).ok).toBe(true);
+    expect(stored().country).toBeUndefined();
+  });
+
+  it('refuses a country no provider covers, and anything that is no country code', async () => {
+    for (const country of ['us', 'NL', 'Netherlands', 7]) {
+      const saved = await service.updateUserSettings(ALICE, { country });
+      expect(saved.ok, String(country)).toBe(false);
+      expect(saved.reason, String(country)).toBe('invalid');
+    }
+    expect(stored()?.country).toBeUndefined();
+  });
+
+  it('is not locked by demo mode, like the language', async () => {
+    demoMode = true;
+    expect((await service.updateUserSettings(ALICE, { country: 'de' })).ok).toBe(true);
+  });
+});

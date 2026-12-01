@@ -18,6 +18,9 @@ const profileForm = read('ui/src/views/finance/components/ProfileForm.jsx');
 const headline = read('ui/src/views/finance/components/HouseholdHeadline.jsx');
 const headlineLess = read('ui/src/views/finance/components/HouseholdHeadline.less');
 const property = read('ui/src/views/finance/components/PropertyForm.jsx');
+// The purchase-cost fields of each country's rules, which PropertyForm picks between.
+const germanFields = read('ui/src/views/finance/components/GermanPurchaseFields.jsx');
+const dutchFields = read('ui/src/views/finance/components/DutchPurchaseFields.jsx');
 const summary = read('ui/src/views/finance/components/ResultSummary.jsx');
 const rentLess = read('ui/src/views/finance/components/RentPanel.less');
 const core = read('lib/services/finance/affordability.js');
@@ -80,7 +83,7 @@ describe('a field is a settings row, not a caption over a full-width box', () =>
   it('builds every input on AdminField', () => {
     expect(profileForm).toMatch(/import AdminField from/);
     expect(profileForm).toMatch(/<AdminField/);
-    expect(property).toMatch(/<AdminField/);
+    expect(germanFields).toMatch(/<AdminField/);
   });
 
   it('gives the row a control to label', () => {
@@ -94,6 +97,8 @@ describe('a field is a settings row, not a caption over a full-width box', () =>
     for (const [name, source] of [
       ['ProfileForm', profileForm],
       ['PropertyForm', property],
+      ['GermanPurchaseFields', germanFields],
+      ['DutchPurchaseFields', dutchFields],
       ['HouseholdHeadline', headline],
     ]) {
       expect(source, name).not.toMatch(/financeForm__grid/);
@@ -209,6 +214,8 @@ describe('the two data-driven inline colours stay', () => {
       ['FinanceCalculator', page],
       ['ProfileForm', profileForm],
       ['PropertyForm', property],
+      ['GermanPurchaseFields', germanFields],
+      ['DutchPurchaseFields', dutchFields],
       ['ResultSummary', summary],
     ]) {
       expect(source, name).not.toMatch(/style=\{\{[^}]*\b(color|margin|padding|gap|fontSize)\b/);
@@ -220,12 +227,19 @@ describe('the closing-cost rates are folded, the price is not', () => {
   it('keeps price, equity and Bundesland in the open', () => {
     expect(property).toMatch(/finance\.form\.purchasePrice/);
     expect(property).toMatch(/finance\.form\.equity/);
-    expect(property).toMatch(/finance\.form\.bundesland/);
+    expect(germanFields).toMatch(/finance\.form\.bundesland/);
+    expect(germanFields).not.toMatch(/<Collapse[\s\S]*finance\.form\.bundesland/);
   });
 
-  it('folds the three percentages behind a summary of what they add up to', () => {
-    expect(property).toMatch(/propertyForm__rates/);
+  it('folds the cost figures of either country behind a summary of what they add up to', () => {
     expect(property).toMatch(/finance\.form\.ratesSummary/);
+    for (const [name, source] of [
+      ['GermanPurchaseFields', germanFields],
+      ['DutchPurchaseFields', dutchFields],
+    ]) {
+      expect(source, name).toMatch(/propertyForm__rates/);
+      expect(source, name).toMatch(/finance__foldSummary">\{summary\}/);
+    }
   });
 });
 

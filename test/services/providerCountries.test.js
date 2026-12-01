@@ -53,6 +53,8 @@ let providers;
 /** @type {any[]} */
 let jobs;
 /** @type {any} */
+/** The settings row per user id, for the user's own `country` setting. */
+let userSettings;
 let module_;
 
 beforeEach(async () => {
@@ -64,9 +66,13 @@ beforeEach(async () => {
     iberian(),
   ];
   jobs = [];
+  userSettings = {};
 
   vi.doMock(root + '/lib/utils.js', () => ({ getProviders: async () => providers }));
   vi.doMock(root + '/lib/services/storage/jobStorage.js', () => ({ getJobs: () => jobs }));
+  vi.doMock(root + '/lib/services/storage/settingsStorage.js', () => ({
+    getUserSettings: (userId) => userSettings[userId] ?? null,
+  }));
 
   module_ = await import(modulePath);
 });
@@ -147,6 +153,13 @@ describe('the countries of several providers', () => {
   });
 });
 
+describe('the countries the providers cover', () => {
+  // What a user may pick as their own country, so a provider for a new country makes it selectable.
+  it('is the union of every provider declaration, Germany for one that declares nothing', async () => {
+    await expect(module_.getProviderCountries()).resolves.toEqual(['be', 'ch', 'de', 'es', 'it', 'lu', 'nl', 'pt']);
+  });
+});
+
 describe('the countries in scope for a user', () => {
   it('unions every provider across their jobs', async () => {
     jobs = [
@@ -177,6 +190,33 @@ describe('the countries in scope for a user', () => {
   it('is Germany for a user with no jobs yet', async () => {
     await expect(module_.getCountriesForUser('u1')).resolves.toEqual(['de']);
     await expect(module_.getCountriesForUser(null)).resolves.toEqual(['de']);
+  });
+
+  // Otherwise a user whose jobs all search Germany could not look up an address, or pan the map,
+  // in the country they said they are looking in.
+  it('adds the country the user set to the countries their jobs search', async () => {
+    jobs = [{ userId: 'u1', provider: [{ id: 'immowelt' }] }];
+    userSettings.u1 = { country: 'nl' };
+
+    await expect(module_.getCountriesForUser('u1')).resolves.toEqual(['de', 'nl']);
+  });
+
+  it('is only the country the user set when they have no jobs yet', async () => {
+    userSettings.u1 = { country: 'nl' };
+
+    await expect(module_.getCountriesForUser('u1')).resolves.toEqual(['nl']);
+  });
+
+  it('ignores a stored setting that is no country code, as the map does', async () => {
+    userSettings.u1 = { country: 'Netherlands' };
+
+    await expect(module_.getCountriesForUser('u1')).resolves.toEqual(['de']);
+  });
+
+  it('keeps the country one user set away from every other user', async () => {
+    userSettings.u2 = { country: 'nl' };
+
+    await expect(module_.getCountriesForUser('u1')).resolves.toEqual(['de']);
   });
 });
 

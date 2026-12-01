@@ -259,6 +259,16 @@ export function buildFetchMock() {
       return { ok: true, status: 200, text: async () => html };
     }
 
+    // Kamernet's result page over plain HTTP. One page is recorded; a later one is answered empty,
+    // which the provider reads as the end of the search.
+    if (new URL(urlStr).hostname === 'kamernet.nl') {
+      const page = new URL(urlStr).searchParams.get('pageNo') ?? '1';
+      if (page !== '1') return { ok: true, status: 200, text: async () => '' };
+      const html = await tryReadFile(path.join(FIXTURES_DIR, 'kamernet.html'));
+      if (html == null) throw new Error('Missing Kamernet fixture: kamernet.html');
+      return { ok: true, status: 200, text: async () => html };
+    }
+
     if (new URL(urlStr).hostname === 'www.domiporta.pl') {
       const page = new URL(urlStr).searchParams.get('PageNumber') ?? '1';
       const file = page === '1' ? 'domiporta.html' : page === '2' ? 'domiporta_page2.html' : null;

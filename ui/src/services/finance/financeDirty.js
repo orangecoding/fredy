@@ -15,8 +15,12 @@
  * that is identical to what is stored.
  */
 
-/** What the household block edits. Shared by both tabs and written with whichever one is saved. */
+/**
+ * What the household block edits, and the calculator's rules country. Shared by both tabs and
+ * written with whichever one is saved.
+ */
 const HOUSEHOLD_FIELDS = Object.freeze([
+  'rulesCountry',
   'personA',
   'personB',
   'livingCosts',

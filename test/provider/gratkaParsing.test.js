@@ -5,14 +5,8 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFile } from 'node:fs/promises';
-import {
-  config,
-  createConfig,
-  fetchGratkaPage,
-  metaInformation,
-  parseSearchPage,
-  unflatten,
-} from '../../lib/provider/gratka.js';
+import { config, createConfig, fetchGratkaPage, metaInformation, parseSearchPage } from '../../lib/provider/gratka.js';
+import { unflattenNuxtPayload as unflatten } from '../../lib/utils/nuxtPayload.js';
 
 const URL = 'https://gratka.pl/nieruchomosci/domy/krakow';
 

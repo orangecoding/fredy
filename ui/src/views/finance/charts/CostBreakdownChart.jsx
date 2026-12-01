@@ -65,7 +65,8 @@ const centerTotalPlugin = {
 };
 
 /**
- * What the house really costs: price, the three Kaufnebenkosten, and the interest on top.
+ * What the house really costs: price, the purchase costs of the country's rules, and the interest
+ * on top.
  *
  * The centre carries the total, because that single number - not the asking price - is what
  * the purchase actually comes to.
@@ -84,11 +85,21 @@ export default function CostBreakdownChart({ financing, height = 280 }) {
     }
     const costs = financing.closingCosts;
     const interest = financing.primary?.totalInterest ?? 0;
+    // Written out per key, so the locale check sees every label a country's costs can carry.
+    const labels = {
+      grunderwerbsteuer: t('finance.cost.grunderwerbsteuer'),
+      notar: t('finance.cost.notar'),
+      makler: t('finance.cost.makler'),
+      transferTax: t('finance.cost.transferTax'),
+      notary: t('finance.cost.notary'),
+      valuation: t('finance.cost.valuation'),
+      advice: t('finance.cost.advice'),
+      buyerAgent: t('finance.cost.buyerAgent'),
+      nhgFee: t('finance.cost.nhgFee'),
+    };
     const entries = [
       [t('finance.cost.purchasePrice'), financing.purchasePrice],
-      [t('finance.cost.grunderwerbsteuer'), costs.grunderwerbsteuer],
-      [t('finance.cost.notar'), costs.notar],
-      [t('finance.cost.makler'), costs.makler],
+      ...(costs.items ?? []).map((item) => [labels[item.key] ?? item.key, item.amount]),
       [t('finance.cost.interest'), interest],
     ].filter(([, value]) => value > 0);
 

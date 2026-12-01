@@ -10,9 +10,11 @@ import {
   SCAM_OVERRIDES,
   SCAM_SCORE_THRESHOLD,
   SCAM_SIGNALS,
+  PHRASE_LANGUAGES,
   SIGNAL_PHRASES,
   SIGNAL_WEIGHTS,
   detectScamSignals,
+  languagesForCountries,
   normalizeText,
   scamScore,
   scamVerdict,
@@ -81,13 +83,23 @@ describe('phrase lists', () => {
   it('are already normalised, or they could never match', () => {
     // A phrase written with an umlaut would be compared against a haystack that has none, and would
     // silently never fire. Nothing about that failure is visible at runtime.
-    for (const [signal, phrases] of Object.entries(SIGNAL_PHRASES)) {
-      for (const phrase of phrases) {
-        expect({ signal, phrase, normalised: normalizeText(phrase) }).toEqual({
-          signal,
-          phrase,
-          normalised: phrase,
-        });
+    for (const [signal, byLanguage] of Object.entries(SIGNAL_PHRASES)) {
+      for (const phrases of Object.values(byLanguage)) {
+        for (const phrase of phrases) {
+          expect({ signal, phrase, normalised: normalizeText(phrase) }).toEqual({
+            signal,
+            phrase,
+            normalised: phrase,
+          });
+        }
+      }
+    }
+  });
+
+  it('are grouped by a language the detector knows, or by none', () => {
+    for (const [signal, byLanguage] of Object.entries(SIGNAL_PHRASES)) {
+      for (const language of Object.keys(byLanguage)) {
+        expect([...PHRASE_LANGUAGES, 'any'], `${signal}.${language}`).toContain(language);
       }
     }
   });
@@ -230,6 +242,48 @@ describe('detecting signals', () => {
     expect(detectScamSignals(listing('Honoraires de location à la charge du locataire.'))).toEqual([]);
   });
 
+  it('reads the same fraud in Dutch', () => {
+    // funda, Pararius and Kamernet. The same four stories, in the words Dutch rental frauds use.
+    expect(
+      detectScamSignals(
+        listing('Ik woon momenteel in het buitenland. Betaling vóór de bezichtiging, daarna sturen wij u de sleutels.'),
+      ),
+    ).toEqual(['advancePayment', 'keysByPost', 'landlordAbroad']);
+    expect(detectScamSignals(listing('De borg graag voor de bezichtiging overmaken.'))).toEqual(['advancePayment']);
+    expect(detectScamSignals(listing('Ik stuur een Tikkie voor de bezichtiging.'))).toEqual(['advancePayment']);
+    expect(detectScamSignals(listing('Na ontvangst van de huur worden de sleutels per post verstuurd.'))).toEqual([
+      'keysByPost',
+    ]);
+    expect(detectScamSignals(listing('Ik kan de sleutels opsturen via PostNL.'))).toEqual(['keysByPost']);
+    expect(detectScamSignals(listing('Betaling via Western Union of MoneyGram.'))).toEqual(['moneyTransferService']);
+    expect(detectScamSignals(listing('U kunt betalen met een cadeaukaart.'))).toEqual(['moneyTransferService']);
+    expect(detectScamSignals(listing('De verhuurder woont in het buitenland.'))).toEqual(['landlordAbroad']);
+    expect(detectScamSignals(listing('Ik ben voor mijn werk overgeplaatst naar het buitenland.'))).toEqual([
+      'landlordAbroad',
+    ]);
+    expect(detectScamSignals(listing('Een bezichtiging is helaas niet mogelijk.'))).toEqual(['noViewing']);
+    expect(detectScamSignals(listing('Er is geen bezichtiging mogelijk.'))).toEqual(['noViewing']);
+    expect(detectScamSignals(listing('De woning kan helaas niet bezichtigd worden.'))).toEqual(['noViewing']);
+  });
+
+  // The standard clauses of an honest Dutch advert, and the warnings the platforms print. Each says a
+  // fraud word, and none of them is one.
+  it('leaves the Dutch honest wordings alone', () => {
+    expect(detectScamSignals(listing('Borg: twee maanden huur. De huur wordt maandelijks vooraf voldaan.'))).toEqual(
+      [],
+    );
+    expect(detectScamSignals(listing('Waarborgsom van één maand. Bemiddelingskosten: geen.'))).toEqual([]);
+    expect(detectScamSignals(listing('Bezichtiging op afspraak, bel ons gerust.'))).toEqual([]);
+    expect(detectScamSignals(listing('Let op: nooit betalen voor de bezichtiging!'))).toEqual([]);
+    expect(detectScamSignals(listing('Wij vragen geen betaling voor de bezichtiging.'))).toEqual([]);
+    expect(detectScamSignals(listing('U hoeft niet te betalen voor de bezichtiging.'))).toEqual([]);
+    expect(detectScamSignals(listing('Wij verhuren niet zonder bezichtiging.'))).toEqual([]);
+    expect(detectScamSignals(listing('Huren zonder bezichtiging is niet mogelijk.'))).toEqual([]);
+    expect(detectScamSignals(listing('Wij sturen nooit de sleutels op; geen sleutels per post.'))).toEqual([]);
+    expect(detectScamSignals(listing('Wij hebben familie in het buitenland en komen graag kennismaken.'))).toEqual([]);
+    expect(detectScamSignals(listing('Vind een nieuwe huurder en ontvang een cadeaubon.'))).toEqual([]);
+  });
+
   it('reads an accent and an elision the way the portal wrote them', () => {
     // Accents get typed, dropped and mangled in turn, and Italian elides by default. A list written
     // without either has to match all of those spellings, or it matches the tidy half of the web.
@@ -366,5 +420,51 @@ describe('the user overruling the detector', () => {
   it('hands the listing back to the detector once the override is cleared', () => {
     expect(scamVerdict(['advancePayment'], null).source).toBe('signals');
     expect(scamVerdict(['advancePayment'], null).suspicious).toBe(true);
+  });
+});
+
+describe('reading a listing in the languages of its country', () => {
+  const listing = (description) => ({ title: 'Appartement', description });
+
+  it('reads a country in its own languages, English, and the brand names', () => {
+    expect(languagesForCountries(['nl']).sort()).toEqual(['any', 'en', 'nl']);
+    expect(languagesForCountries(['ch']).sort()).toEqual(['any', 'de', 'en', 'fr', 'it']);
+    expect(languagesForCountries(['pl']).sort()).toEqual(['any', 'en']);
+  });
+
+  it('reads every language for a country it does not know, or none given', () => {
+    expect(languagesForCountries(['jp'])).toBeUndefined();
+    expect(languagesForCountries([])).toBeUndefined();
+    expect(languagesForCountries(undefined)).toBeUndefined();
+  });
+
+  // The two clashes one shared negator set had: "pas" is "only" in Dutch, "nicht" is "niece".
+  it('negates a phrase with its own language only, so "pas" no longer hides a Dutch fraud', () => {
+    const nl = languagesForCountries(['nl']);
+    expect(
+      detectScamSignals(listing('Betaal eerst, dan kan ik pas de sleutels opsturen.'), { languages: nl }),
+    ).toContain('keysByPost');
+    expect(detectScamSignals(listing('Ik kan pas de sleutels opsturen na betaling.'))).toContain('keysByPost');
+  });
+
+  it('still reads a Dutch negation as one', () => {
+    const nl = languagesForCountries(['nl']);
+    expect(detectScamSignals(listing('De sleutels worden nooit per post verstuurd.'), { languages: nl })).toEqual([]);
+  });
+
+  it('does not read a German phrase in a Dutch advert', () => {
+    const text = 'Vorkasse gewenscht.';
+    expect(detectScamSignals(listing(text), { languages: languagesForCountries(['nl']) })).toEqual([]);
+    expect(detectScamSignals(listing(text), { languages: languagesForCountries(['de']) })).toContain('advancePayment');
+  });
+
+  it('reads English and the brand names everywhere', () => {
+    const nl = languagesForCountries(['nl']);
+    expect(detectScamSignals(listing('Payment by Western Union only.'), { languages: nl })).toContain(
+      'moneyTransferService',
+    );
+    expect(detectScamSignals(listing('I am currently abroad for work.'), { languages: nl })).toContain(
+      'landlordAbroad',
+    );
   });
 });

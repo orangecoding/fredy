@@ -37,6 +37,7 @@ import { useFinanceProfile } from '../../hooks/useFinanceProfile.js';
 import { useScrollRestoration } from '../../hooks/useScrollRestoration.js';
 import { formatEuro } from '../cards/chartTheme.js';
 import { affordabilityFilterHelp } from '../../services/finance/rentBasis.js';
+import { flagFor } from '../../services/countryFlags.js';
 import { subscribeJobEvents } from '../../services/sse/jobEvents.js';
 
 /**
@@ -92,7 +93,12 @@ const ListingsOverview = ({ onAddListing } = {}) => {
   const actions = useActions();
   const navigate = useNavigate();
   const sp = useSearchParams();
-  const { anyComplete: financeComplete, thresholds: financeThresholds } = useFinanceProfile();
+  const {
+    anyComplete: financeComplete,
+    thresholds: financeThresholds,
+    thresholdsByCountry,
+    listingRuleCountries,
+  } = useFinanceProfile();
 
   const viewMode = userSettings?.listings_view_mode ?? 'grid';
   const listingDeletionPref = userSettings?.listing_deletion_preference;
@@ -134,10 +140,25 @@ const ListingsOverview = ({ onAddListing } = {}) => {
   // ceilings it is measured against - both halves when the user set up both, because a mixed
   // listings page is judged by two different yardsticks at once, and for rents the warm ceiling
   // beside the cold one, which is what a rent quoted with the charges in it is held against.
-  const affordabilityHelp = useMemo(
-    () => affordabilityFilterHelp(financeThresholds, { t, locale, formatEuro }),
-    [financeThresholds, locale, t],
-  );
+  //
+  //
+  // Each listing is held against the ceilings of its own country's rules, so the help quotes those
+  // of every country the user's listings come from, each behind its flag when there are several.
+  const affordabilityHelp = useMemo(() => {
+    const countries = listingRuleCountries ?? [];
+    if (thresholdsByCountry == null || countries.length === 0) {
+      return affordabilityFilterHelp(financeThresholds, { t, locale, formatEuro });
+    }
+    if (countries.length === 1) {
+      return affordabilityFilterHelp(thresholdsByCountry[countries[0]], { t, locale, formatEuro });
+    }
+    return countries
+      .map(
+        (country) =>
+          `${flagFor(country)} ${affordabilityFilterHelp(thresholdsByCountry[country], { t, locale, formatEuro })}`,
+      )
+      .join(' ');
+  }, [financeThresholds, thresholdsByCountry, listingRuleCountries, locale, t]);
 
   // The one payload the page is described by. The bulk delete sends the same object, which is the
   // only reason the button can honestly claim to remove what is on screen.

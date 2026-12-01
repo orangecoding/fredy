@@ -100,6 +100,27 @@ const PAGES = [
     'https://www.regionalimmobilien24.de/rostock/rostock/kaufen/haus/-/-/-/?rd=5&p=2',
     'https://www.regionalimmobilien24.de/rostock/rostock/kaufen/haus/-/-/-/?rd=5&p=3',
   ],
+  [
+    'funda',
+    'https://www.funda.nl/zoeken/huur?selected_area=amsterdam&search_result=4',
+    'https://www.funda.nl/zoeken/huur?selected_area=amsterdam',
+    'https://www.funda.nl/zoeken/huur?selected_area=amsterdam&search_result=2',
+    'https://www.funda.nl/zoeken/huur?selected_area=amsterdam&search_result=3',
+  ],
+  [
+    'pararius',
+    'https://www.pararius.nl/huurwoningen/amsterdam/1000-2000/page-4',
+    'https://www.pararius.nl/huurwoningen/amsterdam/1000-2000',
+    'https://www.pararius.nl/huurwoningen/amsterdam/1000-2000/page-2',
+    'https://www.pararius.nl/huurwoningen/amsterdam/1000-2000/page-3',
+  ],
+  [
+    'kamernet',
+    'https://kamernet.nl/huren/kamer-amsterdam?pageNo=4&sort=1',
+    'https://kamernet.nl/huren/kamer-amsterdam?sort=1',
+    'https://kamernet.nl/huren/kamer-amsterdam?pageNo=2&sort=1',
+    'https://kamernet.nl/huren/kamer-amsterdam?pageNo=3&sort=1',
+  ],
 ];
 
 describe('provider paging', () => {

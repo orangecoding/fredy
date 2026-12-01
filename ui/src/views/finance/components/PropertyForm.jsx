@@ -3,13 +3,13 @@
  * Licensed under Apache-2.0 with Commons Clause and Attribution/Naming Clause
  */
 
-import { Collapse, Select, Typography } from '@douyinfe/semi-ui-19';
+import { Typography } from '@douyinfe/semi-ui-19';
 
 import { SegmentPart } from '../../../components/segment/SegmentPart.jsx';
-import AdminField from '../../admin/components/AdminField.jsx';
 import { NumberField } from './ProfileForm.jsx';
 import { formatEuro } from '../../../components/cards/chartTheme.js';
-import { BUNDESLAENDER, GRUNDERWERBSTEUER } from '../../../services/finance/constants.js';
+import DutchPurchaseFields from './DutchPurchaseFields.jsx';
+import GermanPurchaseFields from './GermanPurchaseFields.jsx';
 import { useTranslation, useLocale } from '../../../services/i18n/i18n.jsx';
 
 import './FinanceForms.less';
@@ -32,7 +32,16 @@ function formatPct(value, locale) {
 }
 
 /**
- * The property itself: price, equity, and the Kaufnebenkosten that come with it.
+ * The purchase-cost fields per country's rules, and the help text that explains them. The one place
+ * the form looks at the country; everything else on it follows the server's answer.
+ */
+const PURCHASE_FIELDS = Object.freeze({
+  de: { Fields: GermanPurchaseFields, help: (t) => t('finance.form.propertyHelp') },
+  nl: { Fields: DutchPurchaseFields, help: (t) => t('finance.nl.propertyHelp') },
+});
+
+/**
+ * The property itself: price, equity, and the purchase costs that come with it.
  *
  * The cost breakdown updates as you type, because the gap between the asking price and what
  * you actually have to fund is the thing most buyers underestimate.
@@ -42,9 +51,22 @@ function formatPct(value, locale) {
  * @param {Object|null} props.costs Closing-cost breakdown for the current draft, from the server.
  * @param {number|null} props.totalCost Purchase price plus closing costs.
  * @param {number|null} props.loanAmount What has to be borrowed after equity.
+ * @param {'de'|'nl'} [props.country] Whose purchase rules the server calculated with.
+ * @param {Object|null} [props.settings] The figures those rules calculated with, defaults filled in.
+ * @param {boolean} [props.exceedsMaxLoanToValue] The loan is more than a bank lends on the price.
  * @param {(patch: Object) => void} props.onChange Shallow-merged into profile.financing.
  */
-export default function PropertyForm({ financing, costs, totalCost, loanAmount, onChange }) {
+export default function PropertyForm({
+  financing,
+  costs,
+  totalCost,
+  loanAmount,
+  country = 'de',
+  settings = null,
+  exceedsMaxLoanToValue = false,
+  onChange,
+}) {
+  const { Fields: PurchaseFields, help } = PURCHASE_FIELDS[country] ?? PURCHASE_FIELDS.de;
   const t = useTranslation();
   const locale = useLocale();
 
@@ -58,7 +80,7 @@ export default function PropertyForm({ financing, costs, totalCost, loanAmount, 
   return (
     <SegmentPart
       name={t('finance.form.propertyTitle')}
-      helpText={t('finance.form.propertyHelp')}
+      helpText={help(t)}
       helpMode="popover"
       action={<span className="financeStep">{t('finance.form.step', { n: '2' })}</span>}
     >
@@ -81,78 +103,16 @@ export default function PropertyForm({ financing, costs, totalCost, loanAmount, 
         />
       </div>
 
-      {/* The Bundesland stays in the open: it sets the Grunderwerbsteuer, which is the largest of
-          the three percentages below, and it is the one of them nothing can default sensibly. */}
-      <div className="financeForm__fields">
-        <AdminField label={t('finance.form.bundesland')} help={t('finance.form.bundeslandHelp')}>
-          <Select
-            className="financeField__select"
-            aria-label={t('finance.form.bundesland')}
-            value={financing.bundesland}
-            onChange={(bundesland) =>
-              // Switching state resets the manual override, so the new state's rate takes
-              // effect instead of silently keeping the old one.
-              onChange({ bundesland, grunderwerbsteuerPct: GRUNDERWERBSTEUER[bundesland] })
-            }
-          >
-            {BUNDESLAENDER.map((land) => (
-              <Select.Option key={land.code} value={land.code}>
-                {land.name} · {GRUNDERWERBSTEUER[land.code]} %
-              </Select.Option>
-            ))}
-          </Select>
-        </AdminField>
-      </div>
-
-      {/* The three percentages that make up the Kaufnebenkosten. All three arrive with a working
-          value - the Grunderwerbsteuer from the Bundesland above, notary and Makler from
-          `defaultProfile()` - and `isProfileComplete` asks for none of them. The readout below
-          says what they currently add up to, so the fold does not have to be opened to check. */}
-      <Collapse className="propertyForm__rates" keepDOM={false}>
-        <Collapse.Panel
-          itemKey="rates"
-          header={
-            <span className="finance__foldHeader">
-              <span className="finance__foldTitle">{t('finance.form.ratesTitle')}</span>
-              <span className="finance__foldSummary">
-                {costs == null
-                  ? t('finance.form.ratesSummaryPending')
-                  : t('finance.form.ratesSummary', { pct: formatPct(costs.totalPct, locale) })}
-              </span>
-            </span>
-          }
-        >
-          <div className="financeForm__fields">
-            <NumberField
-              label={t('finance.form.grunderwerbsteuer')}
-              value={financing.grunderwerbsteuerPct ?? GRUNDERWERBSTEUER[financing.bundesland] ?? 0}
-              step={0.1}
-              max={100}
-              suffix="%"
-              help={t('finance.form.grunderwerbsteuerHelp')}
-              onChange={(grunderwerbsteuerPct) => onChange({ grunderwerbsteuerPct })}
-            />
-            <NumberField
-              label={t('finance.form.notary')}
-              value={financing.notaryPct}
-              step={0.1}
-              max={100}
-              suffix="%"
-              help={t('finance.form.notaryHelp')}
-              onChange={(notaryPct) => onChange({ notaryPct })}
-            />
-            <NumberField
-              label={t('finance.form.makler')}
-              value={financing.maklerPct}
-              step={0.01}
-              max={100}
-              suffix="%"
-              help={t('finance.form.maklerHelp')}
-              onChange={(maklerPct) => onChange({ maklerPct })}
-            />
-          </div>
-        </Collapse.Panel>
-      </Collapse>
+      <PurchaseFields
+        financing={financing}
+        settings={settings}
+        summary={
+          costs == null
+            ? t('finance.form.ratesSummaryPending')
+            : t('finance.form.ratesSummary', { pct: formatPct(costs.totalPct, locale) })
+        }
+        onChange={onChange}
+      />
 
       <div className="financeForm__readout">
         <div className="financeForm__readout-row">
@@ -176,6 +136,11 @@ export default function PropertyForm({ financing, costs, totalCost, loanAmount, 
           <span className="financeForm__readout-value">{formatEuro(loan, locale)}</span>
         </div>
       </div>
+      {exceedsMaxLoanToValue && (
+        <p className="financeForm__warning" role="status">
+          {t('finance.nl.ltvWarning')}
+        </p>
+      )}
     </SegmentPart>
   );
 }

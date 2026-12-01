@@ -26,11 +26,14 @@ import './AffordabilityChip.less';
  * @param {'rent'|'buy'|null} [props.dealType] Deal type of the job, from the listings query.
  * @param {boolean} [props.chargesIncluded] Whether the rent was quoted with the running charges in it,
  *   which the server measured against the warm ceiling rather than the cold one.
+ * @param {string|null} [props.financeCountry] Whose rules the server judged the listing with.
  */
-export default function AffordabilityChip({ verdict, dealType, chargesIncluded = false }) {
+export default function AffordabilityChip({ verdict, dealType, chargesIncluded = false, financeCountry = null }) {
   const t = useTranslation();
   const locale = useLocale();
-  const { thresholds } = useFinanceProfile();
+  const { thresholds: calculatorThresholds, thresholdsByCountry } = useFinanceProfile();
+  // The ceiling the verdict was measured against: the one of the listing's own country.
+  const thresholds = thresholdsByCountry?.[financeCountry] ?? calculatorThresholds;
 
   if (verdict == null) {
     return null;

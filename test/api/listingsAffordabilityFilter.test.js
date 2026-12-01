@@ -37,6 +37,7 @@ import { getListingById, queryListings } from '../../lib/services/storage/listin
 import { getUserSettings } from '../../lib/services/storage/settingsStorage.js';
 import listingsPlugin from '../../lib/api/routes/listingsRouter.js';
 import { priceThresholds, rentThresholds } from '../../lib/services/finance/affordability.js';
+import { DUTCH_RULES, GERMAN_RULES } from '../../lib/services/finance/rules/index.js';
 
 const COMPLETE_PROFILE = {
   personA: { label: 'A', enabled: true, age: 34, primaryIncome: 3400, secondaryIncome: 0 },
@@ -65,7 +66,19 @@ async function buildApp() {
   return app;
 }
 
-const bandFromLastCall = () => queryListings.mock.calls.at(-1)[0].affordabilityBand;
+/**
+ * The band the last query held German listings against. The band comes as one group per country
+ * with finance rules of its own; the German group is the one for every provider not listed for
+ * another country.
+ */
+const bandFromLastCall = () => {
+  const band = queryListings.mock.calls.at(-1)[0].affordabilityBand;
+  return band?.groups?.find((group) => Array.isArray(group.excludeProviders)) ?? null;
+};
+
+/** The band the last query held Dutch listings against, and the providers it names. */
+const dutchBandFromLastCall = () =>
+  queryListings.mock.calls.at(-1)[0].affordabilityBand?.groups?.find((group) => Array.isArray(group.providers)) ?? null;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -332,5 +345,59 @@ describe('verdicts and the rent basis', () => {
 
     expect(body.affordabilityVerdict).toBe('affordable');
     expect(body).toMatchObject({ charges_included: 1, charges: 90 });
+  });
+});
+
+/*
+ * Each listing is judged with the rules of its own country, never with the ones the calculator
+ * models: a German listing keeps the German ceilings even for a user who models Dutch purchases.
+ */
+describe('verdicts follow the listing’s country', () => {
+  const buyRow = (id, provider, price) => ({ id, provider, price, currency: 'EUR', dealType: 'buy' });
+  // A price between the two ceilings: the Dutch costs are far lower, so the Dutch ceiling is higher.
+  const between = () => {
+    const german = priceThresholds(COMPLETE_PROFILE, COMPLETE_PROFILE.financing, GERMAN_RULES).affordableMaxPrice;
+    const dutch = priceThresholds(COMPLETE_PROFILE, COMPLETE_PROFILE.financing, DUTCH_RULES).affordableMaxPrice;
+    expect(dutch).toBeGreaterThan(german);
+    return Math.round((german + dutch) / 2);
+  };
+
+  it('judges a Dutch and a German row of the same price each with its own rules', async () => {
+    const price = between();
+    queryListings.mockReturnValue({
+      totalNumber: 2,
+      page: 1,
+      result: [buyRow('nl', 'funda', price), buyRow('de', 'immowelt', price)],
+    });
+    const app = await buildApp();
+    const body = (await app.inject({ method: 'GET', url: '/table' })).json();
+
+    const row = (id) => body.result.find((listing) => listing.id === id);
+    expect(row('nl')).toMatchObject({ financeCountry: 'nl', affordabilityVerdict: 'affordable' });
+    expect(row('de')).toMatchObject({ financeCountry: 'de' });
+    expect(row('de').affordabilityVerdict).not.toBe('affordable');
+  });
+
+  it('keeps a German listing on the German rules when the calculator models Dutch ones', async () => {
+    const price = between();
+    getUserSettings.mockReturnValue({ country: 'nl', finance_profile: { ...COMPLETE_PROFILE, rulesCountry: 'nl' } });
+    getListingById.mockReturnValue(buyRow('de', 'immowelt', price));
+    const app = await buildApp();
+    const body = (await app.inject({ method: 'GET', url: '/de' })).json();
+
+    expect(body.financeCountry).toBe('de');
+    expect(body.affordabilityVerdict).not.toBe('affordable');
+  });
+
+  it('holds Dutch providers against the Dutch ceilings in the filter, and everyone else against the German ones', async () => {
+    const app = await buildApp();
+    await app.inject({ method: 'GET', url: '/table?affordabilityFilter=affordable' });
+
+    const dutch = dutchBandFromLastCall();
+    expect(dutch.providers.sort()).toEqual(['funda', 'kamernet', 'pararius']);
+    expect(dutch.buy.max).toBe(
+      priceThresholds(COMPLETE_PROFILE, COMPLETE_PROFILE.financing, DUTCH_RULES).affordableMaxPrice,
+    );
+    expect(bandFromLastCall().excludeProviders.sort()).toEqual(['funda', 'kamernet', 'pararius']);
   });
 });

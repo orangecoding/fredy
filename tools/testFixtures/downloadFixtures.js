@@ -1225,6 +1225,136 @@ async function downloadDomiportaFixtures(url) {
   }
 }
 
+/**
+ * A Funda page reduced to the one thing the provider reads, its Nuxt payload. The rest is hundreds
+ * of kilobytes of markup and scripts nothing looks at.
+ *
+ * @param {string} url Where the page was recorded from, named in the recording.
+ * @param {string} payload The `__NUXT_DATA__` script element.
+ * @returns {string}
+ */
+function fundaRecording(url, payload) {
+  return `<!doctype html>\n<!-- Recorded from ${url}; reduced to the Nuxt payload. -->\n<html><head><title>Funda</title></head><body>${payload}</body></html>\n`;
+}
+
+/**
+ * Funda's result page and the detail page of its first advert. Offline, every Funda detail url is
+ * answered with that one page; the provider reads only the description of the advert a url names,
+ * so the others keep their card text.
+ *
+ * @param {Object} runConfig The provider's run config.
+ * @param {Function} launchBrowser
+ * @param {Function} closeBrowser
+ * @param {Function} puppeteerExtractor
+ */
+async function downloadFundaFixtures(runConfig, launchBrowser, closeBrowser, puppeteerExtractor) {
+  console.log('\nDownloading funda...');
+  const { readSearchState, normalize } = await import('../../lib/provider/funda.js');
+  const { nuxtPayloadScript } = await import('../../lib/utils/nuxtPayload.js');
+  const browser = await launchBrowser(runConfig.url, {});
+  try {
+    const html = await puppeteerExtractor(runConfig.url, null, { browser, name: 'dowload_fixtures' });
+    const payload = nuxtPayloadScript(html);
+    if (payload == null) {
+      console.warn('  Failed to download funda: the page carried no Nuxt payload.');
+      return;
+    }
+    await writeFile(path.join(FIXTURES_DIR, 'funda.html'), fundaRecording(runConfig.url, payload), 'utf-8');
+    console.log('  Saved funda.html');
+
+    const link = (readSearchState(html)?.listings ?? []).map(normalize).find((listing) => listing.link)?.link;
+    if (link == null) {
+      console.warn('  Could not find an advert on the funda result page.');
+      return;
+    }
+    const detail = nuxtPayloadScript(await puppeteerExtractor(link, null, { browser, name: 'dowload_fixtures' }));
+    if (detail == null) {
+      console.warn('  Failed to download funda detail: the page carried no Nuxt payload.');
+      return;
+    }
+    await writeFile(path.join(FIXTURES_DIR, 'funda_detail.html'), fundaRecording(link, detail), 'utf-8');
+    console.log('  Saved funda_detail.html');
+  } finally {
+    await closeBrowser(browser);
+  }
+}
+
+/**
+ * A Pararius page without its scripts, stylesheets, inline icons, `srcset`s and analytics
+ * attributes, which make up most of its megabyte and none of what the provider reads. The JSON-LD
+ * blocks stay, since the detail page's description falls back to one of them.
+ *
+ * @param {string} html
+ * @returns {string}
+ */
+function trimParariusPage(html) {
+  return html
+    .replace(/<script\b(?![^>]*application\/ld\+json)[\s\S]*?<\/script>/gi, '')
+    .replace(/<style\b[\s\S]*?<\/style>/gi, '')
+    .replace(/<svg\b[\s\S]*?<\/svg>/gi, '')
+    .replace(/<source\b[^>]*>/gi, '')
+    .replace(/\s(?:srcset|data-analytics)="[^"]*"/gi, '');
+}
+
+/**
+ * Pararius's result page and the detail page of its first advert, trimmed by
+ * {@link trimParariusPage}. Offline, every Pararius advert url is answered with that one page.
+ *
+ * @param {Object} runConfig The provider's run config.
+ * @param {Function} launchBrowser
+ * @param {Function} closeBrowser
+ * @param {Function} puppeteerExtractor
+ */
+async function downloadParariusFixtures(runConfig, launchBrowser, closeBrowser, puppeteerExtractor) {
+  console.log('\nDownloading pararius...');
+  const { parseSearchPage, normalize } = await import('../../lib/provider/pararius.js');
+  const browser = await launchBrowser(runConfig.url, {});
+  try {
+    const html = await puppeteerExtractor(runConfig.url, null, { browser, name: 'dowload_fixtures' });
+    const cards = parseSearchPage(html);
+    if (!cards?.length) {
+      console.warn('  Failed to download pararius: the page carried no result cards.');
+      return;
+    }
+    await writeFile(path.join(FIXTURES_DIR, 'pararius.html'), trimParariusPage(html), 'utf-8');
+    console.log('  Saved pararius.html');
+
+    const relative = cards.map(normalize).find((listing) => listing.link)?.link;
+    if (relative == null) {
+      console.warn('  Could not find an advert on the pararius result page.');
+      return;
+    }
+    const link = new URL(relative, runConfig.url).href;
+    const detail = await puppeteerExtractor(link, null, { browser, name: 'dowload_fixtures' });
+    if (!detail?.includes('listing-detail-description')) {
+      console.warn('  Failed to download pararius detail: the page carried no description.');
+      return;
+    }
+    await writeFile(path.join(FIXTURES_DIR, 'pararius_detail.html'), trimParariusPage(detail), 'utf-8');
+    console.log('  Saved pararius_detail.html');
+  } finally {
+    await closeBrowser(browser);
+  }
+}
+
+/**
+ * Kamernet's result page over plain HTTP, requested by the provider's own fetch so the recording is
+ * what a search run reads.
+ *
+ * @param {string} searchUrl
+ */
+async function downloadKamernetFixture(searchUrl) {
+  console.log('\nDownloading kamernet...');
+  const { fetchSearchPage, parseSearchPage } = await import('../../lib/provider/kamernet.js');
+  const page = await fetchSearchPage(searchUrl);
+  if (!page.ok || !parseSearchPage(page.html)?.length) {
+    console.warn(`  Failed to download kamernet: ${page.status} ${page.statusText}`);
+    return;
+  }
+  await writeFile(path.join(FIXTURES_DIR, 'kamernet.html'), page.html, 'utf-8');
+  console.log('  Saved kamernet.html');
+}
+
 async function main() {
   await mkdir(FIXTURES_DIR, { recursive: true });
 
@@ -1253,6 +1383,15 @@ async function main() {
     const runConfig = provider.createConfig(cfg, [], []);
 
     switch (name) {
+      case 'funda':
+        await downloadFundaFixtures(runConfig, launchBrowser, closeBrowser, puppeteerExtractor);
+        break;
+      case 'pararius':
+        await downloadParariusFixtures(runConfig, launchBrowser, closeBrowser, puppeteerExtractor);
+        break;
+      case 'kamernet':
+        await downloadKamernetFixture(runConfig.url);
+        break;
       case 'immoscout':
       case 'immoscoutAt':
         await downloadImmoscoutFixtures(runConfig.url, name);

@@ -22,7 +22,8 @@ vi.mock('../../ui/src/services/state/store.js', () => ({
   useSelector: (selector) => selector(store.state),
 }));
 
-const { useProviderCountries, useCountriesForProviders } = await import('../../ui/src/hooks/useProviderCountries.js');
+const { useProviderCountries, useCountriesForProviders, selectableCountries } =
+  await import('../../ui/src/hooks/useProviderCountries.js');
 
 beforeEach(() => {
   store.state = {
@@ -89,5 +90,43 @@ describe('the countries in scope for the account', () => {
     store.state = { provider: undefined, jobsData: {} };
 
     expect(useProviderCountries()).toEqual(['de']);
+  });
+
+  // The same addition the server makes to address lookups, so the map and its search box agree.
+  it('adds the country the user set in their preferences', () => {
+    store.state.jobsData.jobs = [{ id: 'j1', provider: [{ id: 'immowelt' }] }];
+    store.state.userSettings = { settings: { country: 'nl' } };
+
+    expect(useProviderCountries()).toEqual(['de', 'nl']);
+  });
+
+  it('is only that country for an account with no jobs yet', () => {
+    store.state.userSettings = { settings: { country: 'nl' } };
+
+    expect(useProviderCountries()).toEqual(['nl']);
+  });
+
+  it('ignores a setting that is no country code', () => {
+    store.state.userSettings = { settings: { country: 'Netherlands' } };
+
+    expect(useProviderCountries()).toEqual(['de']);
+  });
+});
+
+describe('the countries a user may pick as their own', () => {
+  // The same declarations the server validates the setting against.
+  it('is every country a provider declares, once each', () => {
+    expect(
+      selectableCountries([
+        { id: 'a', countries: ['nl'] },
+        { id: 'b', countries: ['de', 'at'] },
+        { id: 'c', countries: ['nl'] },
+      ]).sort(),
+    ).toEqual(['at', 'de', 'nl']);
+  });
+
+  it('skips a declaration that is no country code, and copes with no providers yet', () => {
+    expect(selectableCountries([{ id: 'a', countries: ['NL', 'Netherlands', 'be'] }])).toEqual(['be']);
+    expect(selectableCountries(undefined)).toEqual([]);
   });
 });

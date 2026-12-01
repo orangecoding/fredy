@@ -74,13 +74,28 @@ export default function ListingFinanceCard({ listing }) {
   }
 
   const primary = result.financing.primary;
+  // What the household pays each month after any deduction the listing's rules grant (the Dutch
+  // mortgage interest deduction), which is the figure the verdict was judged on.
+  const netRate = primary.netMonthlyPayment ?? primary.monthlyPayment;
+  const deducted = (primary.taxBenefit ?? 0) > 0;
   const debtFree = result.debtFreeAges
     .filter((person) => person.ageWhenDebtFree != null)
     .map((person) => `${person.label} ${person.ageWhenDebtFree}`)
     .join(' · ');
 
   const facts = [
-    [t('finance.kpi.monthlyRate'), formatEuro(primary.monthlyPayment, locale), true],
+    deducted
+      ? [
+          t('finance.nl.netMonthly'),
+          formatEuro(netRate, locale),
+          true,
+          t('finance.nl.netMonthlyDesc', {
+            gross: formatEuro(primary.monthlyPayment, locale),
+            benefit: formatEuro(primary.taxBenefit, locale),
+            years: String(primary.termYears ?? '-'),
+          }),
+        ]
+      : [t('finance.kpi.monthlyRate'), formatEuro(primary.monthlyPayment, locale), true],
     [
       t('finance.kpi.payoff'),
       primary.payoffMonths == null
@@ -110,7 +125,13 @@ export default function ListingFinanceCard({ listing }) {
           size="small"
           icon={<IconArrowRight />}
           iconPosition="right"
-          onClick={() => navigate(`/finance?dealType=buy&price=${listing.price}&listingId=${listing.id}`)}
+          // The listing's rules travel along, so the calculator opens on the same rules this card
+          // was judged with rather than on whatever the calculator modelled last.
+          onClick={() =>
+            navigate(
+              `/finance?dealType=buy&price=${listing.price}&listingId=${listing.id}&rules=${result.financing.country}`,
+            )
+          }
         >
           {t('listing.detail.financeOpenCalculator')}
         </Button>
@@ -120,7 +141,7 @@ export default function ListingFinanceCard({ listing }) {
         compact
         verdict={result.verdict}
         share={result.rateShareOfNetIncome}
-        monthlyRate={primary.monthlyPayment}
+        monthlyRate={netRate}
         recommendedRate={result.recommendation.recommendedRate}
         maxPrice={result.recommendation.maxAffordablePrice}
       />

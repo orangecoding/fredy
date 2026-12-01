@@ -13,8 +13,13 @@ vi.mock('../../lib/services/storage/listingsStorage.js', () => ({
 vi.mock('../../lib/services/storage/settingsStorage.js', () => ({
   getUserSettings: vi.fn(() => ({})),
 }));
+vi.mock('../../lib/services/storage/jobStorage.js', () => ({
+  getJobs: vi.fn(() => [{ id: 'j1', userId: 'user-1', provider: [{ id: 'funda' }, { id: 'immoscout' }] }]),
+}));
 vi.mock('../../lib/services/tracking/Tracker.js', () => ({ trackPoi: vi.fn() }));
-vi.mock('../../lib/services/logger.js', () => ({ default: { error: vi.fn(), info: vi.fn(), debug: vi.fn() } }));
+vi.mock('../../lib/services/logger.js', () => ({
+  default: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
+}));
 vi.mock('../../lib/api/security.js', () => ({ isAdmin: vi.fn(() => false) }));
 
 import { queryListings, getListingById } from '../../lib/services/storage/listingsStorage.js';
@@ -490,5 +495,88 @@ describe('rents quoted with the charges', () => {
     expect(item('hc')).toMatchObject({ chargesIncluded: false, price: 1700, coldRent: 1700, verdict: 'unaffordable' });
     expect(item('hc').warmRent).toBeCloseTo(2125, 5);
     expect(body.summary.rent).toMatchObject({ total: 2, affordable: 1, unaffordable: 1 });
+  });
+});
+
+/*
+ * A listing is judged with the rules of its own country; the calculator's `rulesCountry` only
+ * decides the calculator.
+ */
+describe('rules per listing', () => {
+  const dutchListing = (id, price) => ({
+    ...listing(id, price),
+    provider: 'funda',
+    link: `https://www.funda.nl/${id}`,
+  });
+
+  it('runs a German listing through the German rules for a user whose calculator models Dutch ones', async () => {
+    getUserSettings.mockReturnValue({ country: 'nl', finance_profile: { ...PROFILE, rulesCountry: 'nl' } });
+    getListingById.mockReturnValue(listing('de', 400000));
+    const app = await buildApp();
+    const body = (await app.inject({ method: 'GET', url: '/listing/de' })).json();
+
+    expect(body.country).toBe('de');
+    expect(body.result.financing.closingCosts.country).toBe('de');
+  });
+
+  it('runs a Dutch listing through the Dutch rules for a user whose calculator models German ones', async () => {
+    getUserSettings.mockReturnValue({ finance_profile: PROFILE });
+    getListingById.mockReturnValue(dutchListing('nl', 400000));
+    const app = await buildApp();
+    const body = (await app.inject({ method: 'GET', url: '/listing/nl' })).json();
+
+    expect(body.country).toBe('nl');
+    expect(body.result.financing.closingCosts.country).toBe('nl');
+    expect(body.result.financing.primary.taxBenefit).toBeGreaterThan(0);
+  });
+
+  it('scores every listing of a scan with its own country, and says which', async () => {
+    queryListings.mockReturnValue({
+      totalNumber: 2,
+      page: 1,
+      result: [listing('de', 400000), dutchListing('nl', 400000)],
+    });
+    const app = await buildApp();
+    const body = (await app.inject({ method: 'POST', url: '/affordability', payload: { profile: PROFILE } })).json();
+
+    const item = (id) => body.items.find((entry) => entry.id === id);
+    expect(item('de').financeCountry).toBe('de');
+    expect(item('nl').financeCountry).toBe('nl');
+    expect(item('nl').netMonthlyPayment).toBeLessThan(item('nl').monthlyPayment);
+    expect(item('de').netMonthlyPayment).toBe(item('de').monthlyPayment);
+  });
+
+  // The German rules need a Bundesland, the Dutch ones do not: a surface about one listing asks for
+  // the completeness of that listing's country, the filter for whether any country has one.
+  it('reports the purchase half complete per country, and any of them as enough for the filter', async () => {
+    const { bundesland, ...withoutState } = PROFILE.financing;
+    expect(bundesland).toBe('NW');
+    getUserSettings.mockReturnValue({ finance_profile: { ...PROFILE, renting: null, financing: withoutState } });
+    const app = await buildApp();
+    const body = (await app.inject({ method: 'GET', url: '/profile-summary' })).json();
+
+    expect(body.completeByCountry).toEqual({ de: false, nl: true });
+    expect(body.isComplete).toBe(false);
+    expect(body.anyComplete).toBe(true);
+  });
+
+  it('names the rule countries of the providers across the user’s jobs, for the filter help', async () => {
+    getUserSettings.mockReturnValue({ finance_profile: PROFILE });
+    const app = await buildApp();
+    const body = (await app.inject({ method: 'GET', url: '/profile-summary' })).json();
+
+    expect(body.listingRuleCountries).toEqual(['de', 'nl']);
+  });
+
+  it('calculates the calculator draft with the rules it picked', async () => {
+    const app = await buildApp();
+    const body = (
+      await app.inject({ method: 'POST', url: '/calculate', payload: { profile: { ...PROFILE, rulesCountry: 'nl' } } })
+    ).json();
+
+    expect(body.country).toBe('nl');
+    expect(body.ruleCountries).toEqual(['de', 'nl']);
+    expect(Object.keys(body.thresholdsByCountry)).toEqual(['de', 'nl']);
+    expect(body.result.financing.closingCosts.country).toBe('nl');
   });
 });
