@@ -303,7 +303,7 @@ The card only carries a one-line promo text. With detail enrichment on, Fredy op
 in the browser and replaces it with the full description, read from the data the advert's page
 embeds (`__NUXT_DATA__`). The blacklist and the scam check then see the whole text. Fredy waits one
 to two seconds between two advert pages. Adding an advert by URL and price tracking are not
-supported. A new price announces the advert again.
+supported. A price change does not announce the advert again because Fredy keys it by its Funda id.
 
 ## Pararius
 
@@ -327,7 +327,8 @@ The card has no advert text. With detail enrichment on, Fredy opens each new adv
 and takes the full description from its "Beschrijving" block (or, failing that, from the advert's
 JSON-LD), plus the energy label. The blacklist and the scam check then see the whole text. Fredy
 waits one to two seconds between two advert pages. Adding an advert by URL and price tracking are
-not supported.
+not supported. A rent change does not announce the advert again because Fredy keys it by its
+Pararius id.
 
 ## Kamernet
 
@@ -346,7 +347,8 @@ The price is the total monthly rent. Whether gas, water and electricity are incl
 the listing. A room or studio counts as one room. The card gives no room count for a flat, so that
 stays empty. Kamernet's rent ceiling (`maxRent`) is a bracket code, not an amount, so Fredy reads no
 price range from a Kamernet URL. Activity checks use a plain request, and Kamernet answers a removed
-advert with a 404.
+advert with a 404. A rent change does not announce the advert again because Fredy keys it by its
+Kamernet id. Adding an advert by URL and price tracking are not supported.
 
 ## Countries and the map
 

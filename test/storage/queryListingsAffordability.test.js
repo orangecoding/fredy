@@ -167,4 +167,40 @@ describe('queryListings affordabilityBand', () => {
 
     expect(pageQuery().sql).toContain('j.deal_type');
   });
+
+  // One group per country's finance rules: each group's windows only hold for its own providers,
+  // the same choice the chip on each row makes.
+  it('limits each group of a grouped band to its providers', () => {
+    listingsStorage.queryListings({
+      userId: 'u1',
+      affordabilityBand: {
+        groups: [
+          { excludeProviders: ['funda', 'pararius'], buy: { min: 30000, max: 300000 }, rent: null },
+          { providers: ['funda', 'pararius'], buy: { min: 30000, max: 450000 }, rent: null },
+        ],
+      },
+    });
+
+    const { sql, params } = pageQuery();
+    // A listing without a provider is judged with the German rules, so the German group keeps it.
+    expect(sql).toContain('(l.provider IS NULL OR l.provider NOT IN (@affOut_0_0, @affOut_0_1))');
+    expect(sql).toContain('l.provider IN (@affIn_1_0, @affIn_1_1)');
+    expect(sql).toContain('l.price <= @affMax_buy_0');
+    expect(sql).toContain('l.price <= @affMax_buy_1');
+    expect(params).toMatchObject({
+      affOut_0_0: 'funda',
+      affIn_1_1: 'pararius',
+      affMax_buy_0: 300000,
+      affMax_buy_1: 450000,
+    });
+  });
+
+  it('drops a group for a country no provider serves, rather than matching everything', () => {
+    listingsStorage.queryListings({
+      userId: 'u1',
+      affordabilityBand: { groups: [{ providers: [], buy: { min: 30000, max: 450000 }, rent: null }] },
+    });
+
+    expect(pageQuery().sql).not.toContain('@affMax_buy_0');
+  });
 });

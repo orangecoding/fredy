@@ -243,12 +243,14 @@ describe('funda normalize', () => {
     expect(listing.title).toBe('Parkeerplaats Waverstraat 68-2');
   });
 
-  it('changes its hash when the price changes, and only then', () => {
+  // Funda declares no price tracking, so a new price must not read as a new advert: it would be
+  // stored a second time and announced again.
+  it('keeps its hash when the price changes', () => {
     const one = provider.normalize({ ...base, price: { rent_price: [2500] } });
-    const same = provider.normalize({ ...base, promo_text: 'Anders', price: { rent_price: [2500] } });
     const cheaper = provider.normalize({ ...base, price: { rent_price: [2400] } });
-    expect(same.id).toBe(one.id);
-    expect(cheaper.id).not.toBe(one.id);
+    const other = provider.normalize({ ...base, id: 1, price: { rent_price: [2500] } });
+    expect(cheaper.id).toBe(one.id);
+    expect(other.id).not.toBe(one.id);
   });
 });
 

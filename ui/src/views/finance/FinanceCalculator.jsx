@@ -13,6 +13,7 @@ import { SegmentPart } from '../../components/segment/SegmentPart.jsx';
 import SettingsSaveBar from '../../components/settingsShell/SettingsSaveBar.jsx';
 import ProfileForm from './components/ProfileForm.jsx';
 import HouseholdHeadline from './components/HouseholdHeadline.jsx';
+import RulesPicker from './components/RulesPicker.jsx';
 import PropertyForm from './components/PropertyForm.jsx';
 import RentPanel from './components/RentPanel.jsx';
 import ScenarioForm from './components/ScenarioForm.jsx';
@@ -114,6 +115,7 @@ export default function FinanceCalculator() {
   // follow the same rules.
   const summaryCountry = useSelector((state) => state.finance.summary?.country);
   const summarySurchargeField = useSelector((state) => state.finance.summary?.rentSurchargeField);
+  const summaryRuleCountries = useSelector((state) => state.finance.summary?.ruleCountries);
 
   // Never `{}`: the Buy tab dereferences `draft.financing.scenarios`, and there is no error
   // boundary in the app, so one failed profile-summary request would blank the whole page. The
@@ -127,20 +129,33 @@ export default function FinanceCalculator() {
   const result = draftSummary?.result ?? null;
   const country = draftSummary?.country ?? summaryCountry ?? 'de';
   const rentSurchargeField = draftSummary?.rentSurchargeField ?? summarySurchargeField ?? 'nebenkostenPct';
+  const ruleCountries = draftSummary?.ruleCountries ?? summaryRuleCountries ?? [country];
   // Which section has a request in flight, so only the button that was clicked spins.
   const [saving, setSaving] = React.useState(null);
   const [deleting, setDeleting] = React.useState(null);
   /** Set as soon as the user changes a field, so the re-seed below stops competing with them. */
   const edited = React.useRef(false);
 
-  // Prefill the price when arriving from a listing ("Calculate financing").
+  // Prefill the price, and the rules it was judged with, when arriving from a listing ("Calculate
+  // financing"): a Dutch listing opens the calculator on the Dutch rules, whatever it modelled last.
   const prefillPrice = searchParams.get('price');
+  const prefillRules = searchParams.get('rules');
+  const fromListing = React.useCallback(
+    (profile) => {
+      const price = Number(prefillPrice);
+      const withPrice =
+        Number.isFinite(price) && price > 0
+          ? { ...profile, financing: { ...profile.financing, purchasePrice: price } }
+          : profile;
+      return typeof prefillRules === 'string' && /^[a-z]{2}$/.test(prefillRules)
+        ? { ...withPrice, rulesCountry: prefillRules }
+        : withPrice;
+    },
+    [prefillPrice, prefillRules],
+  );
   React.useEffect(() => {
-    const price = Number(prefillPrice);
-    if (Number.isFinite(price) && price > 0) {
-      setDraft((current) => ({ ...current, financing: { ...current.financing, purchasePrice: price } }));
-    }
-  }, [prefillPrice]);
+    setDraft((current) => fromListing(current));
+  }, [fromListing]);
 
   // Re-seed when the saved profile changes identity. The draft is seeded once at mount, so a
   // profile that only lands afterwards - the settings request still in flight, or a reload
@@ -150,12 +165,7 @@ export default function FinanceCalculator() {
     if (edited.current || storedProfile == null) {
       return;
     }
-    const price = Number(prefillPrice);
-    setDraft(
-      Number.isFinite(price) && price > 0
-        ? { ...storedProfile, financing: { ...storedProfile.financing, purchasePrice: price } }
-        : storedProfile,
-    );
+    setDraft(fromListing(storedProfile));
     // Deliberately keyed on the stored profile alone: the prefill has its own effect, and
     // re-running this one whenever the URL changes would throw away edits in progress.
   }, [storedProfile]);
@@ -320,6 +330,13 @@ export default function FinanceCalculator() {
           behind the fold arrives with a working default from `defaultProfile()`. */}
       <section className="finance__household">
         <div>
+          {/* Above both tabs, because it decides the renting surcharge as much as the purchase
+              costs. Listings are judged with their own country's rules whatever is picked here. */}
+          <RulesPicker
+            value={draft.rulesCountry ?? country}
+            countries={ruleCountries}
+            onChange={(rulesCountry) => patchProfile({ rulesCountry })}
+          />
           <HouseholdHeadline
             profile={draft}
             budget={draftSummary?.budget ?? null}

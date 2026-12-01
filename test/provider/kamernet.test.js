@@ -63,6 +63,12 @@ describe('kamernet normalize', () => {
     resizedFullPreviewImageUrl: 'https://resources.kamernet.nl/image/x/resize/422-225',
   };
 
+  // Kamernet declares no price tracking, so a new rent must not read as a new advert.
+  it('keeps the hash of an advert whose rent changes', () => {
+    expect(provider.normalize({ ...room, totalRentalPrice: 1300 }).id).toBe(provider.normalize(room).id);
+    expect(provider.normalize({ ...room, listingId: 1 }).id).not.toBe(provider.normalize(room).id);
+  });
+
   it('reads a room', () => {
     expect(provider.normalize(room)).toMatchObject({
       title: 'Kamer Singel, Amsterdam',

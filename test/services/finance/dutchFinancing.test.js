@@ -12,6 +12,7 @@ import {
   scoreListing,
 } from '../../../lib/services/finance/affordability.js';
 import { computeFinanceResult } from '../../../lib/services/finance/calculate.js';
+import { listingRules, rulesForCountries } from '../../../lib/services/finance/listingRules.js';
 import { normalizeProfile } from '../../../lib/services/finance/profile.js';
 import { NL_FINANCE_DEFAULTS } from '../../../lib/services/finance/constants.js';
 import { DUTCH_RULES, financeContextOf, GERMAN_RULES, rulesFor } from '../../../lib/services/finance/rules/index.js';
@@ -31,12 +32,38 @@ describe('which rules apply', () => {
     expect(rulesFor(undefined)).toBe(GERMAN_RULES);
   });
 
-  it('comes from the country setting, beside the stored profile, never inside it', () => {
-    const context = financeContextOf({ country: 'nl', finance_profile: { livingCosts: 1 } });
-    expect(context.rules).toBe(DUTCH_RULES);
-    expect(context.profile).toEqual({ livingCosts: 1 });
+  // The profile is stored as the user sent it, so a prototype key must not resolve to Object.
+  it('answers only for its own countries, never for a prototype key', () => {
+    for (const key of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      expect(rulesFor(key), key).toBe(GERMAN_RULES);
+    }
+  });
+
+  // The calculator models what the user picked on the finance page; the country setting, which
+  // only widens the map and the address search, has no say in it.
+  it('takes the calculator rules from the finance profile, not from the country setting', () => {
+    const picked = financeContextOf({ country: 'de', finance_profile: { rulesCountry: 'nl', livingCosts: 1 } });
+    expect(picked.rules).toBe(DUTCH_RULES);
+    expect(picked.profile).toEqual({ rulesCountry: 'nl', livingCosts: 1 });
+    expect(financeContextOf({ country: 'nl', finance_profile: { livingCosts: 1 } }).rules).toBe(GERMAN_RULES);
     expect(financeContextOf({ country: 'nl' }).profile).toBeNull();
     expect(financeContextOf(null).rules).toBe(GERMAN_RULES);
+  });
+
+  it('judges a provider with the rules its countries share, and German where they share none', () => {
+    expect(rulesForCountries(['nl'])).toBe(DUTCH_RULES);
+    expect(rulesForCountries(['de', 'at'])).toBe(GERMAN_RULES);
+    expect(rulesForCountries(['nl', 'be'])).toBe(GERMAN_RULES);
+    expect(rulesForCountries([])).toBe(GERMAN_RULES);
+  });
+
+  it('resolves the shipped Dutch providers to the Dutch rules and everyone else to the German ones', async () => {
+    const rules = await listingRules();
+    expect(rules.rulesOf({ provider: 'funda' })).toBe(DUTCH_RULES);
+    expect(rules.rulesOf({ provider: 'kamernet' })).toBe(DUTCH_RULES);
+    expect(rules.rulesOf({ provider: 'immowelt' })).toBe(GERMAN_RULES);
+    expect(rules.rulesOf({ provider: 'no-such-provider' })).toBe(GERMAN_RULES);
+    expect(rules.providersFor('nl').sort()).toEqual(['funda', 'kamernet', 'pararius']);
   });
 });
 

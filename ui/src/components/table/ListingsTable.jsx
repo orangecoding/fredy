@@ -104,6 +104,7 @@ const ListingsTable = ({
                     verdict={item.affordabilityVerdict}
                     dealType={item.dealType}
                     chargesIncluded={rentIncludesCharges(item)}
+                    financeCountry={item.financeCountry}
                   />
                   <PriceChangeBadge
                     currency={item.currency}

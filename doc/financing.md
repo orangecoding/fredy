@@ -43,14 +43,18 @@ after the Zinsbindung, it reports the Restschuld instead.
 
 ## Country: German or Dutch rules
 
-Which rules the page uses follows **Settings → Preferences → Country**. Pick the Netherlands and
-both tabs switch to Dutch rules. Any other country, or none, keeps the German model above. The
-setting also adds its country to the map and the address search, so a Dutch address can be found
-before any of your jobs searches the Netherlands.
+**A listing is always judged with the rules of its own country.** A listing from Funda, Pararius or
+Kamernet gets the Dutch rules below; every other listing the German model above. That holds for
+the verdict chip, the affordability filter, the listing's finance card and the MCP
+`calculate_financing` answer for a listing.
+
+**The calculator itself** models a purchase with no listing behind it, so it asks which rules to
+use: the **Calculate with the rules of** picker at the top of this page, German by default. It
+decides both tabs and nothing else.
 
 The Dutch figures are stored separately from the German ones (the Bundesland, the notary and
-Makler percentages, the Nebenkosten surcharge). Switching the country back and forth leaves both
-sets as you left them.
+Makler percentages, the Nebenkosten surcharge), so both sets are kept whichever the calculator
+shows.
 
 For contributors: each country's rules are one module in `lib/services/finance/rules/`, and the
 calculation is handed one. Rules for a further country are a third module there.

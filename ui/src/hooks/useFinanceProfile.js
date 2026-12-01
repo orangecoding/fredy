@@ -43,6 +43,9 @@ export function useFinanceProfile() {
 
   return {
     isComplete: summary?.isComplete === true,
+    // Whether the purchase half is complete under each country's rules; a listing is judged with
+    // its own country's, so a surface about one listing asks for that one.
+    completeByCountry: summary?.completeByCountry ?? null,
     rentComplete: summary?.rentComplete === true,
     anyComplete: summary?.anyComplete === true,
     // Lets a caller tell "no profile" apart from "not asked yet", so nothing flashes an empty
@@ -53,5 +56,10 @@ export function useFinanceProfile() {
     profile: summary?.profile ?? null,
     budget: summary?.budget ?? null,
     thresholds: summary?.thresholds ?? { buy: null, rent: null },
+    // The ceilings under each country's rules. A listing was judged with its own country's, so a
+    // surface explaining its verdict quotes those (see `thresholdsFor`).
+    thresholdsByCountry: summary?.thresholdsByCountry ?? null,
+    // The countries whose rules the user's listings are judged with, from their jobs' providers.
+    listingRuleCountries: summary?.listingRuleCountries ?? null,
   };
 }

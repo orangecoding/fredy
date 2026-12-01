@@ -190,6 +190,13 @@ describe('pararius card parsing', () => {
       </li>
     </ul>`;
 
+  // Pararius declares no price tracking, so a new rent must not read as a new advert.
+  it('keeps the hash of an advert whose rent changes', () => {
+    const [before] = provider.parseSearchPage(card('€&nbsp;4.650 per maand'));
+    const [after] = provider.parseSearchPage(card('€&nbsp;4.400 per maand'));
+    expect(provider.normalize(after).id).toBe(provider.normalize(before).id);
+  });
+
   it('reads a card into a listing', () => {
     const [raw] = provider.parseSearchPage(card('€&nbsp;4.650 per maand'));
     expect(provider.normalize(raw)).toMatchObject({

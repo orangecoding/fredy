@@ -21,15 +21,6 @@ import './PreferencesPage.less';
 const { Text } = Typography;
 
 /**
- * Which financing rules a country selects, as the note under the picker words it. Only the
- * Netherlands has rules of its own; every other country is calculated with the German ones.
- */
-const FINANCE_NOTES = Object.freeze({
-  nl: (t) => t('settings.countryFinanceNl'),
-  default: (t) => t('settings.countryFinanceDe'),
-});
-
-/**
  * A country's name in the reader's language, from the browser rather than from the locale files.
  *
  * @param {string} code ISO 3166-1 alpha-2.
@@ -217,8 +208,8 @@ export default function PreferencesPage() {
         </div>
       </SegmentPart>
 
-      {/* Applies at once, like language: the map, the address search and the finance page follow
-          it, and none of them belongs to this page's Save button. */}
+      {/* Applies at once, like language: the map and the address search follow it, and neither
+          belongs to this page's Save button. */}
       <SegmentPart name={t('settings.country')} helpText={t('settings.countryHelp')}>
         <span className="settingsShell__instant">
           <span className="settingsShell__instantDot" aria-hidden="true" />
@@ -243,9 +234,6 @@ export default function PreferencesPage() {
             }
           }}
         />
-        <Text type="tertiary" size="small" className="preferencesPage__countryNote">
-          {(FINANCE_NOTES[country] ?? FINANCE_NOTES.default)(t)}
-        </Text>
       </SegmentPart>
 
       <SegmentPart name={t('settings.listingDeletion')} helpText={t('settings.listingDeletionHelp')}>

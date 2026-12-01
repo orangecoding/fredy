@@ -89,8 +89,17 @@ export default function ListingDetail() {
   const { listingId } = useParams();
   const navigate = useNavigate();
   const actions = useActions();
-  const { isComplete: buyComplete, rentComplete, thresholds: financeThresholds } = useFinanceProfile();
+  const {
+    isComplete: calculatorComplete,
+    completeByCountry,
+    rentComplete,
+    thresholds: calculatorThresholds,
+    thresholdsByCountry,
+  } = useFinanceProfile();
   const listing = useSelector((state) => state.listingsData.currentListing);
+  // The ceilings and the completeness of the listing's own country, which its verdict was judged with.
+  const financeThresholds = thresholdsByCountry?.[listing?.financeCountry] ?? calculatorThresholds;
+  const buyComplete = completeByCountry?.[listing?.financeCountry] ?? calculatorComplete;
   const userSettings = useSelector((state) => state.userSettings.settings);
   const connectivityEnabled = useSelector((state) => state.generalSettings.settings?.connectivityEnabled === true);
   const pois = useSelector((state) => state.tracking.pois);
