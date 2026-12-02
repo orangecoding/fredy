@@ -28,7 +28,7 @@ async function buildApp(fastifyOptions = {}) {
   // That it stays out of the debug log sink is the logger's own test.
   const logger = { error: vi.fn(), info: vi.fn(), warn: vi.fn(), warnConsoleOnly: vi.fn((...a) => console.warn(...a)) };
   vi.doMock('../../lib/services/storage/userStorage.js', () => ({
-    getUserByUsername: (username) => state.users.find((u) => u.username === username) ?? null,
+    getUserWithSecretsForLogin: (username) => state.users.find((u) => u.username === username) ?? null,
     upsertUser: vi.fn(async (args) => state.upserts.push(args)),
     getUser: vi.fn(),
     setLastLoginToNow: vi.fn(),

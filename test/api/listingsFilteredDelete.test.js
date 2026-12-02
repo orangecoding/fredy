@@ -12,6 +12,7 @@ import Fastify from 'fastify';
 vi.mock('../../lib/services/storage/listingsStorage.js', () => ({
   queryListings: vi.fn(() => ({ totalNumber: 0, page: 1, result: [] })),
   getAvailableProviders: vi.fn(() => []),
+  getListingCurrencies: vi.fn(() => []),
   getListingsForMap: vi.fn(() => []),
   getListingById: vi.fn(() => null),
   setListingNotes: vi.fn(() => 1),
@@ -180,11 +181,12 @@ describe('DELETE /filtered', () => {
   it('derives the affordability band from the stored profile, never from the body', async () => {
     await del({ affordabilityFilter: 'affordable', minPrice: 1, maxPrice: 2 });
 
-    // No profile is configured, so the filter yields no band at all - and the raw bounds in the
-    // body were never read in the first place.
+    // No profile is configured, so the filter yields no band at all. The bounds in the body are the
+    // price filter of their own, which the user typed: they go to the query as that, and never
+    // into the band, whose bounds only the stored profile decides.
     expect(lastFilters().affordabilityBand).toBeNull();
-    expect(lastFilters().minPrice).toBeUndefined();
-    expect(lastFilters().maxPrice).toBeUndefined();
+    expect(lastFilters().minPrice).toBe(1);
+    expect(lastFilters().maxPrice).toBe(2);
   });
 
   it('answers 500 rather than leaking a storage failure', async () => {

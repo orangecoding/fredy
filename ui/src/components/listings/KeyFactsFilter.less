@@ -1,0 +1,45 @@
+@import '../../tokens.less';
+
+.keyFacts {
+  &__field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+
+    & + & {
+      margin-top: @space-2;
+    }
+  }
+
+  &__label {
+    color: @color-text;
+    font-size: @text-sm;
+    font-weight: @weight-medium;
+  }
+
+  &__range {
+    display: flex;
+    align-items: center;
+    gap: @space-2;
+  }
+
+  /* Two fields share the drawer's width, so each takes half of it rather than its own minimum. */
+  &__input.semi-input-number {
+    flex: 1 1 0;
+    min-width: 0;
+
+    .semi-input-wrapper {
+      width: 100%;
+    }
+  }
+
+  &__dash {
+    flex: none;
+    color: @color-faint;
+  }
+
+  &__error {
+    color: @color-error;
+    font-size: @text-xs;
+  }
+}

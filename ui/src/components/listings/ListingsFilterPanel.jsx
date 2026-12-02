@@ -6,6 +6,7 @@
 import { Radio, RadioGroup, Select } from '@douyinfe/semi-ui-19';
 
 import FilterSelect from './FilterSelect.jsx';
+import KeyFactsFilter from './KeyFactsFilter.jsx';
 import FilterDrawer, { FilterGroup, FilterHelp } from '../filters/FilterDrawer.jsx';
 import { COMMUTE_OPTIONS } from '../transit/travelTimeFormat.js';
 import {
@@ -32,7 +33,8 @@ import { useTranslation } from '../../services/i18n/i18n.jsx';
  *
  * The controls are the ones that were there, with their help text, grouped by the question they
  * answer. Two of them still appear only once they can mean something: affordability needs a finance
- * profile to measure against, a commute needs an address to measure from.
+ * profile to measure against, a commute needs an address to measure from. The key facts come first,
+ * because they are what people narrow a long list by most.
  *
  * @param {Object} props
  * @param {boolean} props.visible
@@ -42,6 +44,7 @@ import { useTranslation } from '../../services/i18n/i18n.jsx';
  * @param {{id: string, name: string}[]} [props.jobs]
  * @param {{id: string, name: string}[]} [props.providers]
  * @param {string[]|null} [props.availableProviders]
+ * @param {string[]} [props.currencies] The currencies of the listings in view, the most common first.
  * @param {boolean} props.financeComplete
  * @param {string} props.affordabilityHelp
  * @param {boolean} props.hasAddresses
@@ -58,6 +61,7 @@ export default function ListingsFilterPanel({
   jobs = [],
   providers = [],
   availableProviders = null,
+  currencies = [],
   financeComplete,
   affordabilityHelp,
   hasAddresses,
@@ -76,6 +80,8 @@ export default function ListingsFilterPanel({
       activeCount={activeCount}
       onClearAll={() => onChange(clearAllFilters())}
     >
+      <KeyFactsFilter values={values} onChange={onChange} currencies={currencies} />
+
       <FilterGroup title={t('listings.filterGroupShow')}>
         <FilterHelp>{t('listings.filterActivityHelp')}</FilterHelp>
         <RadioGroup

@@ -5,7 +5,6 @@
 
 import React, { useEffect, useId } from 'react';
 
-import cityBackground from '../../assets/city_background.jpg';
 import Logo from '../../components/logo/Logo';
 import { xhrPost } from '../../services/xhr';
 import { useLocation } from 'react-router';
@@ -17,7 +16,20 @@ import { IconWarning } from '../../components/icons/StrokeIcons.jsx';
 import { useTranslation } from '../../services/i18n/i18n.jsx';
 import { useCapsLock } from '../../hooks/useCapsLock.js';
 import PasswordReset from './PasswordReset.jsx';
+import LoginBackdrop from './LoginBackdrop.jsx';
+// Vite inlines only the `version` field, not the rest of package.json.
+import { version } from '../../../../package.json';
 
+/**
+ * The login screen: a glass panel over the animated dot field of {@link LoginBackdrop}. The brand
+ * half is clear glass that lets the dots show through; the form half is frosted, so the fields stay
+ * calm and legible. "Forgot password?" swaps the form half for {@link PasswordReset}.
+ *
+ * The running version sits in the bottom left corner of the brand half, so it can be read before
+ * signing in. It is the one baked into the build, the same that the footer shows afterwards.
+ *
+ * @returns {React.ReactElement}
+ */
 export default function Login() {
   const t = useTranslation();
   const actions = useActions();
@@ -108,88 +120,89 @@ export default function Login() {
   };
 
   return (
-    <div className="login">
-      <div className="login__backdrop" aria-hidden="true">
-        <img src={cityBackground} alt="" />
-      </div>
-
-      <div className={`login__card${pending ? ' login__card--pending' : ''}`}>
-        <div className="login__logo">
-          <Logo width={220} white />
+    <main className="login">
+      <LoginBackdrop />
+      <section className="login__panel">
+        <div className="login__brand">
+          <Logo width={180} white />
+          <p className="login__tagline">{t('login.tagline')}</p>
+          <p className="login__version">v{version}</p>
         </div>
 
-        {demoMode && (
-          <Banner fullMode={true} type="info" bordered closeIcon={null} description={t('login.demoBanner')} />
-        )}
+        <div className="login__formSide">
+          <h1 className="login__title">{t(resetting ? 'login.reset.title' : 'login.title')}</h1>
 
-        {resetting ? (
-          <PasswordReset initialUsername={username} onSuccess={finishReset} onCancel={() => setResetting(false)} />
-        ) : (
-          <form className="login__form" onSubmit={(e) => e.preventDefault()}>
-            {notice && <Banner type="success" closeIcon={null} description={notice} />}
-            {error && <Banner type="danger" closeIcon={null} description={error} />}
-            <div className="login__field">
-              <label className="login__label" htmlFor={usernameId}>
-                {t('login.usernameLabel')}
-              </label>
-              <Input
-                id={usernameId}
+          {demoMode && <Banner fullMode={false} type="info" closeIcon={null} description={t('login.demoBanner')} />}
+
+          {resetting ? (
+            <PasswordReset initialUsername={username} onSuccess={finishReset} onCancel={() => setResetting(false)} />
+          ) : (
+            <form className="login__form" onSubmit={(e) => e.preventDefault()}>
+              {notice && <Banner type="success" closeIcon={null} description={notice} />}
+              {error && <Banner type="danger" closeIcon={null} description={error} />}
+              <div className="login__field">
+                <label className="login__label" htmlFor={usernameId}>
+                  {t('login.usernameLabel')}
+                </label>
+                <Input
+                  id={usernameId}
+                  size="large"
+                  value={username}
+                  autoComplete="username"
+                  showClear
+                  autoFocus
+                  onChange={(value) => setUserName(value)}
+                  onKeyUp={trackCapsLock}
+                  onKeyPress={submitOnEnter}
+                />
+              </div>
+
+              <div className="login__field">
+                <label className="login__label" htmlFor={passwordId}>
+                  {t('login.passwordLabel')}
+                </label>
+                <Input
+                  id={passwordId}
+                  size="large"
+                  mode="password"
+                  value={password}
+                  autoComplete="current-password"
+                  aria-describedby={capsLockOn ? capsLockHintId : undefined}
+                  onChange={(value) => setPassword(value)}
+                  onKeyUp={trackCapsLock}
+                  onBlur={clearCapsLock}
+                  onKeyPress={submitOnEnter}
+                />
+                {capsLockOn && (
+                  <div className="login__capsHint" id={capsLockHintId} role="status">
+                    <IconWarning />
+                    {t('login.capsLockHint')}
+                  </div>
+                )}
+              </div>
+
+              <Button
+                block
                 size="large"
-                value={username}
-                autoComplete="username"
-                showClear
-                autoFocus
-                onChange={(value) => setUserName(value)}
-                onKeyUp={trackCapsLock}
-                onKeyPress={submitOnEnter}
-              />
-            </div>
-
-            <div className="login__field">
-              <label className="login__label" htmlFor={passwordId}>
-                {t('login.passwordLabel')}
-              </label>
-              <Input
-                id={passwordId}
-                size="large"
-                mode="password"
-                value={password}
-                autoComplete="current-password"
-                aria-describedby={capsLockOn ? capsLockHintId : undefined}
-                onChange={(value) => setPassword(value)}
-                onKeyUp={trackCapsLock}
-                onBlur={clearCapsLock}
-                onKeyPress={submitOnEnter}
-              />
-              {capsLockOn && (
-                <div className="login__capsHint" id={capsLockHintId} role="status">
-                  <IconWarning />
-                  {t('login.capsLockHint')}
-                </div>
-              )}
-            </div>
-
-            <Button
-              block
-              size="large"
-              type="primary"
-              theme="solid"
-              onClick={tryLogin}
-              loading={pending}
-              className="login__submit"
-            >
-              {pending ? t('login.loginButtonPending') : t('login.loginButton')}
-            </Button>
-
-            {resetAvailable && (
-              <Button theme="borderless" className="login__forgot" onClick={startReset}>
-                {t('login.forgotPassword')}
+                type="primary"
+                theme="solid"
+                onClick={tryLogin}
+                loading={pending}
+                className="login__submit"
+              >
+                {pending ? t('login.loginButtonPending') : t('login.loginButton')}
               </Button>
-            )}
-          </form>
-        )}
-      </div>
-    </div>
+
+              {resetAvailable && (
+                <Button theme="borderless" className="login__forgot" onClick={startReset}>
+                  {t('login.forgotPassword')}
+                </Button>
+              )}
+            </form>
+          )}
+        </div>
+      </section>
+    </main>
   );
 }
 

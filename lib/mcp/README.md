@@ -165,10 +165,17 @@ Response: markdown table with columns ID, Name, Enabled, Active Listings. Includ
 - `createdBefore` (number, optional) - Only include listings created at or before this unix timestamp in milliseconds (e.g. `1772008362564`).
 - `minPrice` (number, optional) - Only include listings with price >= this value (e.g. `500`). Numeric, no currency symbol.
 - `maxPrice` (number, optional) - Only include listings with price <= this value (e.g. `1500`). Numeric, no currency symbol.
+- `currency` (string, optional) - Only include listings priced in this ISO 4217 code (e.g. `EUR`, `CHF`). Needed for a price or price per m² bound when the listings span several currencies; without it such a bound is refused.
+- `minPricePerSqm` / `maxPricePerSqm` (number, optional) - Bounds on the asking price per square metre of living space, in the currency of the price.
+- `minSize` / `maxSize` (number, optional) - Bounds on the living space in square metres.
+- `minRooms` / `maxRooms` (number, optional) - Bounds on the room count. Half rooms count as they are (e.g. `2.5`).
+- `places` (string[], optional, at most 20) - Only include listings whose address names one of these places, each matched as a whole word ignoring case, so `Bilk` does not match `Unterbilk`. The same rule as a job's excluded locations.
+
+A listing that does not state a bounded figure (no price, no size, no rooms, no address) drops out as soon as that figure is bounded.
 - `sortField` (string, optional) - Sort by: published_at, created_at, price, price_per_sqm, size, provider, title, is_active. Listings without a value come last in either direction.
 - `sortDir` (string, optional) - Sort direction: asc or desc
 
-Response: markdown table with columns ID, Title, Address, Price, Size, Provider, Active, Created, Job. Includes summary and pagination info. Use `get_listing` for full details.
+Response: markdown table with columns ID, Title, Address, Price, Deal, Size, Rooms, Provider, Internet, Active, Status, Listed, Found, Job. Includes summary and pagination info. Use `get_listing` for full details.
 
 > **Note:** All timestamps are **unix timestamps in milliseconds** (e.g. `1772008362564`), not seconds.
 
@@ -404,10 +411,10 @@ Example list response:
 
 Found **85** listing(s). Showing page 1 of 2 (50 on this page). More pages available - use page=2 to continue.
 
-| ID | Title | Address | Price | Size | Provider | Active | Created | Job |
-|----|-------|---------|-------|------|----------|--------|---------|-----|
-| abc123 | Nice flat | Berlin | 1200 | 70 | immoscout | yes | 2026-02-25 10:30:00 | My Search |
-| ... | ... | ... | ... | ... | ... | ... | ... | ... |
+| ID | Title | Address | Price | Deal | Size | Rooms | Provider | Internet | Active | Status | Listed | Found | Job |
+|----|-------|---------|-------|------|------|-------|----------|----------|--------|--------|--------|-------|-----|
+| abc123 | Nice flat | Berlin | 1200 EUR | renting | 70 | 2.5 | immoscout | – | yes | – | 2026-02-24 09:00:00 | 2026-02-25 10:30:00 | My Search |
+| ... | ... | ... | ... | ... | ... | ... | ... | ... | ... | ... | ... | ... | ... |
 
 Use **get_listing** with an ID for full details (description, link, image).
 

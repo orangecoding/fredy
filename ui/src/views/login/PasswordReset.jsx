@@ -29,7 +29,7 @@ function resetErrorKey(status) {
 }
 
 /**
- * "Forgot password?" on the login card.
+ * "Forgot password?" on the login panel.
  *
  * Opening it asks Fredy to write a one-time code to its console (`POST /api/login/reset-code`).
  * Whoever can read that console types it back here with the user name and the new password. The
@@ -116,7 +116,6 @@ export default function PasswordReset({ initialUsername, onSuccess, onCancel }) 
           type="info"
           fullMode={false}
           closeIcon={null}
-          title={t('login.reset.title')}
           description={t(inDocker ? 'login.reset.codeWrittenDocker' : 'login.reset.codeWritten', {
             time: validUntil,
           })}

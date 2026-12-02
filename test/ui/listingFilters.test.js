@@ -20,6 +20,8 @@ import {
   MOBILE_OPERATOR_KEY,
   QUICK_FILTERS,
   quickFilterKeys,
+  CURRENCY_KEY,
+  RANGE_FILTERS,
 } from '../../ui/src/services/listings/listingFilters.js';
 
 /** The URL state as the page opens it. @returns {Object} */
@@ -435,6 +437,136 @@ describe('listingFilters', () => {
     it('handles empty or missing providers list safely', () => {
       expect(filterConfiguredProviders([], [{ id: 'j1' }])).toEqual([]);
       expect(filterConfiguredProviders(null, [{ id: 'j1' }])).toEqual([]);
+    });
+  });
+
+  describe('key facts', () => {
+    /** The opening view with nothing on, so only what a test sets counts. */
+    const blank = () => ({ ...defaults(), ...clearAllFilters() });
+
+    it('counts a range as one filter, however many of its bounds are set', () => {
+      expect(countActiveFilters({ ...blank(), pmin: 300000, pmax: 600000 })).toBe(1);
+      expect(countActiveFilters({ ...blank(), pmax: 600000, smin: 120, rmin: 3, place: ['Kelkheim'] })).toBe(4);
+      // A bound of 0 is still a bound: "at most 0" is a question somebody can ask.
+      expect(isActiveFilter('size', { ...blank(), smax: 0 })).toBe(true);
+    });
+
+    it('does not count the currency as a filter of its own', () => {
+      expect(FILTER_KEYS).not.toContain(CURRENCY_KEY);
+      expect(countActiveFilters({ ...blank(), [CURRENCY_KEY]: 'CHF' })).toBe(0);
+    });
+
+    it('reads the key facts after the watch list and before the status', () => {
+      const order = ['watch', ...Object.keys(RANGE_FILTERS), 'place', 'status'];
+      const start = FILTER_KEYS.indexOf('watch');
+      expect(FILTER_KEYS.slice(start, start + order.length)).toEqual(order);
+    });
+
+    it('clears both bounds of a range and leaves the other ranges alone', () => {
+      const values = { ...blank(), pmin: 1, pmax: 2, smin: 120, rmin: 3, place: ['Kelkheim'] };
+      const next = { ...values, ...clearFilter('price', values) };
+
+      expect(next.pmin).toBeNull();
+      expect(next.pmax).toBeNull();
+      expect(next).toMatchObject({ smin: 120, rmin: 3, place: ['Kelkheim'], page: 1 });
+    });
+
+    it('takes the currency along with the last money bound, and only with the last one', () => {
+      const values = { ...blank(), pmax: 600000, qmax: 4000, [CURRENCY_KEY]: 'CHF' };
+
+      // The price per square metre is still asked in francs, so the francs stay.
+      const afterPrice = { ...values, ...clearFilter('price', values) };
+      expect(afterPrice[CURRENCY_KEY]).toBe('CHF');
+
+      const afterBoth = { ...afterPrice, ...clearFilter('sqm', afterPrice) };
+      expect(afterBoth[CURRENCY_KEY]).toBeNull();
+    });
+
+    it('never touches the currency when a range without money is cleared', () => {
+      const values = { ...blank(), pmax: 600000, smin: 120, [CURRENCY_KEY]: 'CHF' };
+      expect(clearFilter('size', values)).not.toHaveProperty(CURRENCY_KEY);
+    });
+
+    it('clears the key facts and the currency with everything else', () => {
+      const cleared = { ...blank(), pmax: 1, qmin: 2, smax: 3, rmax: 4, place: ['Bilk'], [CURRENCY_KEY]: 'EUR' };
+      const next = { ...cleared, ...clearAllFilters() };
+
+      for (const urlKeys of Object.values(RANGE_FILTERS)) {
+        for (const urlKey of urlKeys) {
+          expect(next[urlKey]).toBeNull();
+        }
+      }
+      expect(next.place).toBeNull();
+      expect(next[CURRENCY_KEY]).toBeNull();
+    });
+
+    it('sends each bound under the name the API reads', () => {
+      const { filter } = toListingsQuery({
+        ...blank(),
+        pmin: 1,
+        pmax: 2,
+        qmin: 3,
+        qmax: 4,
+        smin: 5,
+        smax: 6,
+        rmin: 7,
+        rmax: 8,
+        place: ['Kelkheim', 'Hofheim'],
+      });
+
+      expect(filter).toMatchObject({
+        minPrice: 1,
+        maxPrice: 2,
+        minPricePerSqm: 3,
+        maxPricePerSqm: 4,
+        minSize: 5,
+        maxSize: 6,
+        minRooms: 7,
+        maxRooms: 8,
+        places: ['Kelkheim', 'Hofheim'],
+      });
+    });
+
+    it('sends the currency only with a money bound', () => {
+      // On its own it would narrow the page to one currency, a filter no chip names.
+      const query = (values) => toListingsQuery({ ...blank(), [CURRENCY_KEY]: 'CHF', ...values }).filter;
+
+      expect(query({}).currencyFilter).toBeNull();
+      expect(query({ smin: 120, rmin: 3 }).currencyFilter).toBeNull();
+      expect(query({ pmax: 600000 }).currencyFilter).toBe('CHF');
+      expect(query({ qmin: 3000 }).currencyFilter).toBe('CHF');
+    });
+
+    it('writes a range as the card writes its figures', () => {
+      const label = (values) => describeActiveFilters({ ...blank(), ...values }, { t, locale: 'en-US' })[0].label;
+
+      expect(label({ pmax: 600000 })).toBe('≤ €600,000');
+      expect(label({ pmin: 300000, pmax: 600000 })).toBe('€300,000 – €600,000');
+      expect(label({ qmax: 4000 })).toBe('≤ €4,000/m²');
+      expect(label({ smin: 120 })).toBe('≥ 120 m²');
+      expect(label({ smin: 100, smax: 150.5 })).toBe('100 – 150.5 m²');
+      expect(label({ rmin: 2.5 })).toBe('listings.filterRoomsValue:{"rooms":"≥ 2.5"}');
+      expect(label({ place: ['Kelkheim', 'Hofheim'] })).toBe('Kelkheim, Hofheim');
+    });
+
+    it('writes a price in the picked currency, else in the one the listings are in', () => {
+      const label = (values, currencies) =>
+        describeActiveFilters({ ...blank(), pmax: 900000, ...values }, { t, locale: 'en-US', currencies })[0].label;
+
+      expect(label({ [CURRENCY_KEY]: 'CHF' }, ['EUR', 'CHF'])).toContain('CHF');
+      expect(label({}, ['PLN'])).toContain('PLN');
+      expect(label({}, [])).toContain('€');
+    });
+
+    it('lists the key facts in reading order, whatever order they were set in', () => {
+      const values = { ...blank(), place: ['Kelkheim'], rmin: 3, status: 'applied', pmax: 600000, watch: true };
+      expect(describeActiveFilters(values, { t }).map((chip) => chip.key)).toEqual([
+        'watch',
+        'price',
+        'rooms',
+        'place',
+        'status',
+      ]);
     });
   });
 });

@@ -15,7 +15,7 @@ describe('SqliteConnection', () => {
   beforeEach(async () => {
     calls = {
       fs: { existsSync: [], mkdirSync: [] },
-      db: { pragma: [], prepare: [], transactionWraps: 0, close: 0 },
+      db: { pragma: [], prepare: [], functions: [], transactionWraps: 0, close: 0 },
       prepareAll: [],
       prepareRun: [],
       prepareGet: [],
@@ -65,6 +65,9 @@ describe('SqliteConnection', () => {
         calls.db.prepare.push(sql);
         return prepareObj;
       };
+      this.function = (name, options) => {
+        calls.db.functions.push({ name, options });
+      };
       this.transaction = (fn) => {
         // better-sqlite3 returns a function that executes inside a transaction
         return (cb) => {
@@ -103,6 +106,14 @@ describe('SqliteConnection', () => {
     ]);
     // mkdirSync should not be called because existsSync returned true
     expect(calls.fs.mkdirSync).toHaveLength(0);
+  });
+
+  it('registers the SQL functions the listing queries call, once per connection', () => {
+    SqliteConnection.getConnection();
+    SqliteConnection.getConnection();
+
+    // Deterministic: the answer depends on the address and the place alone, which SQLite may optimise on.
+    expect(calls.db.functions).toEqual([{ name: 'fredy_address_has_place', options: { deterministic: true } }]);
   });
 
   it('executes query and execute helpers', () => {

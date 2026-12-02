@@ -4,7 +4,14 @@
  */
 
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { useUrlState, parseNumber, parseString, parseNullableBoolean } from '../../hooks/useSearchParamState.js';
+import {
+  useUrlState,
+  parseNumber,
+  parseString,
+  parseNullableBoolean,
+  parseBound,
+  parseList,
+} from '../../hooks/useSearchParamState.js';
 import { Button, Pagination, Toast, Input, Select, Empty, Tooltip, Banner, Dropdown } from '@douyinfe/semi-ui-19';
 import { IconSearch, IconArrowUp, IconArrowDown, IconDelete } from '@douyinfe/semi-icons';
 import { IconMore } from '../icons/StrokeIcons.jsx';
@@ -26,6 +33,8 @@ import {
   toListingsQuery,
   QUICK_FILTERS,
   quickFilterKeys,
+  hasMoneyBound,
+  CURRENCY_KEY,
 } from '../../services/listings/listingFilters.js';
 import ListingsGrid from '../grid/listings/ListingsGrid.jsx';
 import ListingsTable from '../table/ListingsTable.jsx';
@@ -58,6 +67,19 @@ const LISTINGS_URL_STATE = {
   dir: { defaultValue: 'desc', codec: parseString },
   q: { defaultValue: null, codec: parseString },
   watch: { defaultValue: null, codec: parseNullableBoolean },
+  // The key facts, each a lower and an upper bound, either of which may be missing.
+  pmin: { defaultValue: null, codec: parseBound },
+  pmax: { defaultValue: null, codec: parseBound },
+  qmin: { defaultValue: null, codec: parseBound },
+  qmax: { defaultValue: null, codec: parseBound },
+  smin: { defaultValue: null, codec: parseBound },
+  smax: { defaultValue: null, codec: parseBound },
+  rmin: { defaultValue: null, codec: parseBound },
+  rmax: { defaultValue: null, codec: parseBound },
+  place: { defaultValue: null, codec: parseList },
+  // The currency the price bounds are in. Written together with them, so a bookmarked price filter
+  // keeps meaning the same amount when the page later holds listings in more than one currency.
+  cur: { defaultValue: null, codec: parseString },
   job: { defaultValue: null, codec: parseString },
   active: { defaultValue: true, codec: parseNullableBoolean },
   provider: { defaultValue: null, codec: parseString },
@@ -340,6 +362,25 @@ const ListingsOverview = ({ onAddListing } = {}) => {
   // repeat them.
   const shownAsQuickFilter = quickFilterKeys(values);
 
+  const currencies = listingsData?.currencies ?? [];
+  // A price bound without a currency: a link made by hand, or a bound set while nothing in view had
+  // a price. Its chip already writes it in the most common currency of the selection, so the request
+  // takes that one on too, rather than being refused once the selection spans several.
+  const lacksCurrency = hasMoneyBound(values) && values[CURRENCY_KEY] == null;
+  const fallbackCurrency = currencies[0] ?? null;
+  useEffect(() => {
+    if (lacksCurrency && fallbackCurrency != null) {
+      setValues({ [CURRENCY_KEY]: fallbackCurrency });
+    }
+  }, [lacksCurrency, fallbackCurrency]);
+  const activeChips = describeActiveFilters(values, { t, jobs, providers, locale, currencies });
+  // What the bulk delete acts on, said in full: every filter, the quick ones too, and the search
+  // text, which narrows the set as much as any of them and has no chip of its own.
+  const deletionChips = [
+    ...(freeTextFilter ? [{ key: 'q', label: t('listings.filterSearchChip', { query: freeTextFilter }) }] : []),
+    ...activeChips,
+  ];
+
   return (
     <div className="listingsOverview">
       <div className="listingsOverview__toolbar">
@@ -454,10 +495,8 @@ const ListingsOverview = ({ onAddListing } = {}) => {
         </div>
 
         <ActiveFilterChips
-          chips={describeActiveFilters(values, { t, jobs, providers }).filter(
-            (chip) => !shownAsQuickFilter.has(chip.key),
-          )}
-          onRemove={(key) => setValues(clearFilter(key))}
+          chips={activeChips.filter((chip) => !shownAsQuickFilter.has(chip.key))}
+          onRemove={(key) => setValues(clearFilter(key, values))}
           onClearAll={() => setValues(clearAllFilters())}
         />
       </div>
@@ -470,6 +509,7 @@ const ListingsOverview = ({ onAddListing } = {}) => {
         jobs={jobs}
         providers={providers}
         availableProviders={listingsData?.availableProviders}
+        currencies={currencies}
         financeComplete={financeComplete}
         affordabilityHelp={affordabilityHelp}
         hasAddresses={hasAddresses}
@@ -588,6 +628,7 @@ const ListingsOverview = ({ onAddListing } = {}) => {
             ? t('listings.bulkDeleteHiddenMessage', { count: listingsData?.totalNumber || 0 })
             : t('listings.bulkDeleteMessage', { count: listingsData?.totalNumber || 0 })
         }
+        filters={deletionChips}
         onConfirm={confirmBulkDeletion}
         onCancel={() => setBulkDeleteVisible(false)}
       />

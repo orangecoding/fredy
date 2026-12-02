@@ -13,7 +13,7 @@ const USER = { id: 'user-1', username: 'alice', isAdmin: false };
 let passwordHash;
 
 vi.mock('../../lib/services/storage/userStorage.js', () => ({
-  getUserWithSecretsByUsername: (name) => (name === USER.username ? { ...USER, password: passwordHash } : null),
+  getUserWithSecretsForLogin: (name) => (name === USER.username ? { ...USER, password: passwordHash } : null),
   getUser: (id) => (id === USER.id ? USER : null),
   setLastLoginToNow: vi.fn(),
   updatePasswordHash: vi.fn(),

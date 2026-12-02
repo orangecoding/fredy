@@ -37,7 +37,7 @@ describe('login hardening', () => {
     state = { users: [], lastLogin: [], rehashed: [] };
     vi.resetModules();
     vi.doMock('../../lib/services/storage/userStorage.js', () => ({
-      getUserWithSecretsByUsername: (username) => state.users.find((u) => u.username === username) ?? null,
+      getUserWithSecretsForLogin: (username) => state.users.find((u) => u.username === username) ?? null,
       setLastLoginToNow: ({ userId }) => state.lastLogin.push(userId),
       updatePasswordHash: (args) => state.rehashed.push(args),
       getUser: (id) => state.users.find((u) => u.id === id) ?? null,

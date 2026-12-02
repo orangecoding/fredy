@@ -446,6 +446,7 @@ export const useFredyState = create(
             sortdir = 'asc',
             filter,
           }) {
+            const ticket = nextTicket('listingsTable');
             try {
               const qryString = queryString.stringify(
                 {
@@ -458,7 +459,6 @@ export const useFredyState = create(
                 },
                 { skipNull: true, skipEmptyString: true },
               );
-              const ticket = nextTicket('listingsTable');
               const response = await xhrGet(`/api/listings/table?${qryString}`);
               if (!isLatest('listingsTable', ticket)) return;
               // `loaded` tells the count of the first answer from the zero the store starts with.
@@ -466,6 +466,13 @@ export const useFredyState = create(
                 listingsData: { ...state.listingsData, ...response.json, loaded: true },
               }));
             } catch (Exception) {
+              // A price bound refused for spanning currencies comes back with the currencies it spans.
+              // Keeping them is what lets the overview pick one and ask again.
+              const refusedCurrencies = Exception?.json?.currencies;
+              if (Array.isArray(refusedCurrencies) && isLatest('listingsTable', ticket)) {
+                set((state) => ({ listingsData: { ...state.listingsData, currencies: refusedCurrencies } }));
+                return;
+              }
               console.error('Error while trying to get resource for api/listings. Error:', Exception);
             }
           },

@@ -4,6 +4,8 @@
  */
 
 import { parseCommuteFilter } from '../../components/transit/travelTimeFormat.js';
+import { formatListingPrice } from '../price/priceService.js';
+import { formatDecimal } from '../number/numberService.js';
 
 /**
  * What the listings overview is filtered by, and how to say it out loud.
@@ -28,6 +30,16 @@ import { parseCommuteFilter } from '../../components/transit/travelTimeFormat.js
  */
 export const NEUTRAL = {
   watch: null,
+  pmin: null,
+  pmax: null,
+  qmin: null,
+  qmax: null,
+  smin: null,
+  smax: null,
+  rmin: null,
+  rmax: null,
+  place: null,
+  cur: null,
   job: null,
   active: null,
   provider: null,
@@ -55,6 +67,11 @@ export const FILTER_KEYS = [
   'hidden',
   'active',
   'watch',
+  'price',
+  'sqm',
+  'size',
+  'rooms',
+  'place',
   'status',
   'afford',
   'commute',
@@ -76,6 +93,49 @@ export const FILTER_KEYS = [
 export const MOBILE_OPERATOR_KEY = 'mop';
 
 /**
+ * The key facts that are a range, each made of the two URL keys holding its lower and its upper
+ * bound. One filter each, not two: "3 to 5 rooms" is one thing to read and one thing to remove.
+ *
+ * @type {Record<string, [string, string]>}
+ */
+export const RANGE_FILTERS = {
+  price: ['pmin', 'pmax'],
+  sqm: ['qmin', 'qmax'],
+  size: ['smin', 'smax'],
+  rooms: ['rmin', 'rmax'],
+};
+
+/**
+ * The ranges that are an amount of money, and so are only asked in one currency.
+ * @type {string[]}
+ */
+export const MONEY_RANGES = ['price', 'sqm'];
+
+/**
+ * The currency the money ranges are in. Not in `FILTER_KEYS`, for the reason the mobile operator is
+ * not: it filters nothing on its own, it says what the price bounds mean.
+ * @type {string}
+ */
+export const CURRENCY_KEY = 'cur';
+
+/**
+ * Whether a range has a bound on either side.
+ *
+ * @param {string} key One of {@link RANGE_FILTERS}.
+ * @param {Object} values
+ * @returns {boolean}
+ */
+const hasBound = (key, values) => RANGE_FILTERS[key].some((urlKey) => values[urlKey] != null);
+
+/**
+ * Whether any money range is bounded, which is when the currency has to travel along.
+ *
+ * @param {Object} values
+ * @returns {boolean}
+ */
+export const hasMoneyBound = (values) => MONEY_RANGES.some((key) => hasBound(key, values));
+
+/**
  * Whether a filter is doing something.
  *
  * @param {string} key
@@ -87,6 +147,9 @@ export function isActiveFilter(key, values) {
   // `active` is forced to null and must not be counted as a second filter.
   if (key === 'active' && values.hidden === true) {
     return false;
+  }
+  if (RANGE_FILTERS[key] != null) {
+    return hasBound(key, values);
   }
   return values[key] !== NEUTRAL[key];
 }
@@ -134,9 +197,11 @@ export function showPatch(value) {
  * The URL patch for switching one filter off.
  *
  * @param {string} key
+ * @param {Object} [values] The full URL state. Only read for a money range, whose currency goes too
+ *   unless the other money range still needs it.
  * @returns {Object}
  */
-export function clearFilter(key) {
+export function clearFilter(key, values = {}) {
   if (key === 'active' || key === 'hidden') {
     return showPatch('all');
   }
@@ -145,6 +210,17 @@ export function clearFilter(key) {
   // picks a technology.
   if (key === 'mtech') {
     return { mtech: NEUTRAL.mtech, [MOBILE_OPERATOR_KEY]: NEUTRAL[MOBILE_OPERATOR_KEY], page: 1 };
+  }
+  if (RANGE_FILTERS[key] != null) {
+    const [lower, upper] = RANGE_FILTERS[key];
+    const patch = { [lower]: null, [upper]: null, page: 1 };
+    // The same reasoning as the operator above, for the currency: once no price bound is left,
+    // nothing reads it.
+    const otherMoneyBound = MONEY_RANGES.some((other) => other !== key && hasBound(other, values));
+    if (MONEY_RANGES.includes(key) && !otherMoneyBound) {
+      patch[CURRENCY_KEY] = NEUTRAL[CURRENCY_KEY];
+    }
+    return patch;
   }
   return { [key]: NEUTRAL[key], page: 1 };
 }
@@ -189,6 +265,18 @@ export function toListingsQuery(values) {
     freeTextFilter: values.q,
     filter: {
       watchListFilter: values.watch,
+      minPrice: values.pmin,
+      maxPrice: values.pmax,
+      minPricePerSqm: values.qmin,
+      maxPricePerSqm: values.qmax,
+      minSize: values.smin,
+      maxSize: values.smax,
+      minRooms: values.rmin,
+      maxRooms: values.rmax,
+      places: values.place,
+      // Sent only with a price bound, like the operator with a technology. On its own it would narrow
+      // the page to one currency, which is a filter no chip names.
+      currencyFilter: hasMoneyBound(values) ? values[CURRENCY_KEY] : null,
       jobNameFilter: values.job,
       activityFilter: isHiddenView ? null : values.active,
       providerFilter: values.provider,
@@ -211,6 +299,33 @@ export function toListingsQuery(values) {
 }
 
 /**
+ * A range as it reads on a chip: `≥ 120`, `≤ 600,000` or `100 – 150`, each bound written by `format`.
+ *
+ * @param {Object} values
+ * @param {string} key One of {@link RANGE_FILTERS}.
+ * @param {(value: number) => string} format
+ * @returns {string}
+ */
+function rangeText(values, key, format) {
+  const [lower, upper] = RANGE_FILTERS[key].map((urlKey) => values[urlKey]);
+  if (lower != null && upper != null) {
+    return `${format(lower)} – ${format(upper)}`;
+  }
+  return lower != null ? `≥ ${format(lower)}` : `≤ ${format(upper)}`;
+}
+
+/**
+ * The currency the money ranges are shown in: the one picked, else the one the listings are in.
+ *
+ * @param {Object} values
+ * @param {string[]} [currencies] The currencies of the current selection, the most common first.
+ * @returns {string}
+ */
+export function moneyCurrency(values, currencies = []) {
+  return values[CURRENCY_KEY] ?? currencies[0] ?? 'EUR';
+}
+
+/**
  * A named list of the filters currently on, ready to render as chips.
  *
  * @param {Object} values The full URL state.
@@ -218,15 +333,26 @@ export function toListingsQuery(values) {
  * @param {(key: string, vars?: Object) => string} context.t
  * @param {{id: string, name: string}[]} [context.jobs]
  * @param {{id: string, name: string}[]} [context.providers]
+ * @param {string} [context.locale] For the figures of the key facts.
+ * @param {string[]} [context.currencies] The currencies of the current selection, for a price bound
+ *   that has none of its own.
  * @returns {{key: string, label: string}[]}
  */
-export function describeActiveFilters(values, { t, jobs = [], providers = [] }) {
+export function describeActiveFilters(values, { t, jobs = [], providers = [], locale, currencies = [] }) {
   const named = (list, id) => list.find((entry) => entry.id === id)?.name ?? id;
+  const currency = moneyCurrency(values, currencies);
+  const money = (value) => formatListingPrice(value, locale, currency);
 
   const labels = {
     hidden: () => t('listings.filterHidden'),
     active: () => (values.active === true ? t('listings.filterActive') : t('listings.filterInactive')),
     watch: () => (values.watch === true ? t('listings.filterWatched') : t('listings.filterUnwatched')),
+    price: () => rangeText(values, 'price', money),
+    sqm: () => `${rangeText(values, 'sqm', money)}/m²`,
+    size: () => `${rangeText(values, 'size', (value) => formatDecimal(value, locale))} m²`,
+    rooms: () =>
+      t('listings.filterRoomsValue', { rooms: rangeText(values, 'rooms', (value) => formatDecimal(value, locale)) }),
+    place: () => values.place.join(', '),
     status: () =>
       ({
         applied: t('listings.filterStatusApplied'),

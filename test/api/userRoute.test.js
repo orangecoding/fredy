@@ -28,7 +28,8 @@ async function loadHandlers() {
   vi.doMock(root + '/lib/services/storage/userStorage.js', () => ({
     getUsers: () => storedUsers,
     getUser: (userId) => storedUsers.find((user) => user.id === userId) ?? null,
-    getUserByUsername: (username) => storedUsers.find((user) => user.username === username) ?? null,
+    getUsersByUsernameIgnoringCase: (username) =>
+      storedUsers.filter((user) => user.username.toLowerCase() === String(username).toLowerCase()),
     getMcpToken: () => null,
     removeUser: vi.fn(),
     upsertUser: async (payload) => upserts.push(payload),
@@ -190,24 +191,32 @@ describe('POST /api/admin/users', () => {
     expect(upserts).toEqual([]);
   });
 
-  it('refuses a name another account already has, on create and on rename', async () => {
+  it('refuses a name another account already has, in any case, on create and on rename', async () => {
+    // The login ignores case, so "Kim" next to "kim" would leave every other spelling signing in to
+    // nobody.
     for (const body of [
       { userId: null, username: 'kim', password: 'pw', password2: 'pw', isAdmin: false },
+      { userId: null, username: 'Kim', password: 'pw', password2: 'pw', isAdmin: false },
       { userId: 'admin-1', username: 'kim', password: '', password2: '', isAdmin: true },
+      { userId: 'admin-1', username: 'KIM', password: '', password2: '', isAdmin: true },
     ]) {
       upserts = [];
       const { status, payload } = await save(body);
 
-      expect(status, String(body.userId)).toBe(409);
-      expect(payload).toEqual({ error: 'A user with this name already exists.' });
+      expect(status, `${body.userId} ${body.username}`).toBe(409);
+      expect(payload).toEqual({
+        error: 'A user with this name already exists. Upper and lower case do not make a different name.',
+      });
       expect(upserts).toEqual([]);
     }
   });
 
-  it('lets a user keep their own name on an edit', async () => {
-    const { status } = await save({ userId: 'kim-1', username: 'kim', password: '', password2: '', isAdmin: false });
+  it('lets a user keep their own name on an edit, or change only its case', async () => {
+    for (const username of ['kim', 'Kim']) {
+      const { status } = await save({ userId: 'kim-1', username, password: '', password2: '', isAdmin: false });
 
-    expect(status).toBe(200);
+      expect(status, username).toBe(200);
+    }
   });
 
   it('stores the name trimmed, the way the login form sends it', async () => {

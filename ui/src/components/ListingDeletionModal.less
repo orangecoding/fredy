@@ -20,6 +20,48 @@
     line-height: 1.6;
   }
 
+  &__filters {
+    display: flex;
+    flex-direction: column;
+    gap: @space-2;
+    margin: 0 0 @space-5;
+    padding: @space-3;
+    border: 1px solid @color-border;
+    border-radius: @radius-card;
+    background: @color-fill-subtle;
+  }
+
+  &__filtersTitle {
+    color: @color-muted;
+    font-size: @text-xs;
+    font-weight: @weight-medium;
+  }
+
+  &__filterList {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__filter {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    height: 26px;
+    padding: 0 @space-3;
+    overflow: hidden;
+    border: 1px solid @color-border-bright;
+    border-radius: @radius-pill;
+    background: @color-solid;
+    color: @color-text;
+    font-size: @text-sm;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
   &__options.semi-radioGroup {
     display: flex;
     flex-direction: column;

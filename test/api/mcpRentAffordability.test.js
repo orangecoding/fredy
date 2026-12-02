@@ -133,7 +133,8 @@ describe('calculate_financing for a rental', () => {
 });
 
 describe('list_listings across currencies', () => {
-  // The tool has no currency parameter, so "select one currency" is nothing a model can act on.
+  // A refusal the model can act on names the parameters that get it there: the currency, or what
+  // narrows the search to listings in one.
   it('answers a price range it cannot apply with what to narrow by, not a thrown error', async () => {
     queryListings.mockImplementationOnce(() => {
       throw new MixedCurrencyError();
@@ -144,7 +145,7 @@ describe('list_listings across currencies', () => {
     expect(result.isError).toBe(true);
     expect(textOf(result)).toContain('**Tool:** list_listings');
     expect(textOf(result)).toContain('Set currency');
-    expect(textOf(result)).toContain('jobId or provider');
+    expect(textOf(result)).toContain('jobId, provider or places');
   });
 
   // One job can hold betterhomes.de and betterhomes.ch, which jobId and provider cannot tell apart.

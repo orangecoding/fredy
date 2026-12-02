@@ -22,7 +22,7 @@ vi.mock('react', () => ({
   useRef: () => sharedRef,
 }));
 
-const { useUrlState, parseNumber, parseString, parseNullableBoolean, parseBoolean } =
+const { useUrlState, parseNumber, parseString, parseNullableBoolean, parseBoolean, parseBound, parseList } =
   await import('../../ui/src/hooks/useSearchParamState.js');
 
 const SCHEMA = {
@@ -183,6 +183,43 @@ describe('useUrlState', () => {
         useUrlState([state.params, freshSetter], SCHEMA).setValue('q', value);
       }
       expect(state.params.get('q')).toBe('c');
+    });
+  });
+
+  describe('the key fact codecs', () => {
+    const KEY_FACTS = {
+      pmax: { defaultValue: null, codec: parseBound },
+      place: { defaultValue: null, codec: parseList },
+    };
+
+    it('reads a bound as a number and anything else as no bound', () => {
+      // A hand-edited or old link must not turn into NaN, which would count as a filter on the
+      // chip row while it matches nothing.
+      const read = (query) => useUrlState(makeSearchParams(query).pair(), KEY_FACTS).values.pmax;
+
+      expect(read('pmax=600000')).toBe(600000);
+      expect(read('pmax=2.5')).toBe(2.5);
+      expect(read('pmax=0')).toBe(0);
+      expect(read('pmax=abc')).toBeNull();
+      expect(read('pmax=-1')).toBeNull();
+      expect(read('pmax=')).toBeNull();
+      expect(read('pmax=Infinity')).toBeNull();
+    });
+
+    it('keeps several places in one param and drops an empty list from the URL', () => {
+      const { pair, state } = makeSearchParams();
+      const { setValue } = useUrlState(pair(), KEY_FACTS);
+
+      setValue('place', ['Kelkheim', 'Hofheim am Taunus']);
+      expect(state.params.get('place')).toBe('Kelkheim|Hofheim am Taunus');
+      expect(useUrlState(pair(), KEY_FACTS).values.place).toEqual(['Kelkheim', 'Hofheim am Taunus']);
+
+      setValue('place', []);
+      expect(state.params.has('place')).toBe(false);
+    });
+
+    it('reads a list with only separators as no places at all', () => {
+      expect(useUrlState(makeSearchParams('place=%7C%20%7C').pair(), KEY_FACTS).values.place).toBeNull();
     });
   });
 });

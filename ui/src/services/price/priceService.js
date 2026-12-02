@@ -59,6 +59,19 @@ function currencyFormatter(locale, fractionDigits, currency) {
  *   `21,76 €` reads as a different kind of number rather than a rounder one.
  * @returns {string}
  */
+/**
+ * How a currency is written on its own in a language, for a unit next to an amount field: `€`,
+ * `CHF`, `zł`. Falls back to the code where the language has no symbol for it.
+ *
+ * @param {string} [locale='de-DE']
+ * @param {string} [currency='EUR'] ISO 4217 code.
+ * @returns {string}
+ */
+export const currencySymbol = (locale = DEFAULT_LOCALE, currency = 'EUR') =>
+  currencyFormatter(locale || DEFAULT_LOCALE, 0, currency)
+    .formatToParts(0)
+    .find((part) => part.type === 'currency')?.value ?? currency;
+
 export const formatListingPrice = (price, locale = DEFAULT_LOCALE, currency = 'EUR', fractionDigits = null) => {
   const parsedPrice = Number(price);
   if (!Number.isFinite(parsedPrice)) {

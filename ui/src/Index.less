@@ -255,6 +255,13 @@ button:focus:not(:focus-visible),
   border: 0 !important;
 }
 
+// The same for a tag input: what is typed next to the tags goes into a `.semi-input-wrapper` of its
+// own, which the field rule drew as a box inside the box. The tag input is the field.
+.semi-tagInput .semi-tagInput-wrapper .semi-tagInput-wrapper-input.semi-input-wrapper {
+  background-color: transparent !important;
+  border: 0 !important;
+}
+
 // No steppers on number fields, anywhere. Semi draws them as a second box beside the field, which
 // made every number input two boxes; the figures here are typed, the arrow keys still step them, and
 // `min`/`max` still hold the limits. The admin pages had already dropped them for the same reason.

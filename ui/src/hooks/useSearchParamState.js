@@ -21,6 +21,29 @@ export const parseBoolean = {
   stringify: (v) => (v == null ? null : String(v)),
 };
 
+// A non-negative number, or null for anything else: a bookmarked `?pmax=abc` is no bound at all
+// rather than NaN, which would count as a filter that matches nothing.
+export const parseBound = {
+  parse: (v) => {
+    const number = Number(v);
+    return v !== '' && Number.isFinite(number) && number >= 0 ? number : null;
+  },
+  stringify: (v) => (v == null ? null : String(v)),
+};
+
+// Several strings in one param, joined by `|`, which no place name contains. An empty list is no
+// value, so it leaves the URL.
+export const parseList = {
+  parse: (v) => {
+    const items = v
+      .split('|')
+      .map((item) => item.trim())
+      .filter(Boolean);
+    return items.length > 0 ? items : null;
+  },
+  stringify: (v) => (Array.isArray(v) && v.length > 0 ? v.join('|') : null),
+};
+
 // For state that is null | true | false
 export const parseNullableBoolean = {
   parse: (v) => (v === 'true' ? true : v === 'false' ? false : null),

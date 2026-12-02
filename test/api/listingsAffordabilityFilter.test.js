@@ -11,6 +11,7 @@ import Fastify from 'fastify';
 vi.mock('../../lib/services/storage/listingsStorage.js', () => ({
   queryListings: vi.fn(() => ({ totalNumber: 0, page: 1, result: [] })),
   getAvailableProviders: vi.fn(() => []),
+  getListingCurrencies: vi.fn(() => []),
   getListingsForMap: vi.fn(() => []),
   getListingById: vi.fn(() => null),
   setListingNotes: vi.fn(() => 1),

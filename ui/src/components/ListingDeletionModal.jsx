@@ -21,6 +21,9 @@ const ListingDeletionModal = ({
   showRemember = true,
   message,
   defaultDeleteType = 'soft',
+  // The filters a bulk delete acts on, as the chips above the listings name them. A dialog that
+  // removes "everything matching" should say what matching means before anybody confirms it.
+  filters = [],
 }) => {
   const t = useTranslation();
   const resolvedTitle = title ?? t('listing.deletion.title');
@@ -54,6 +57,18 @@ const ListingDeletionModal = ({
       className="listingDeletion"
     >
       <p className="listingDeletion__message">{resolvedMessage}</p>
+      {filters.length > 0 && (
+        <div className="listingDeletion__filters">
+          <span className="listingDeletion__filtersTitle">{t('listing.deletion.matching')}</span>
+          <ul className="listingDeletion__filterList">
+            {filters.map((chip) => (
+              <li key={chip.key} className="listingDeletion__filter">
+                {chip.label}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {showOptions && (
         <>
           <RadioGroup
