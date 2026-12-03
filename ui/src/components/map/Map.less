@@ -275,6 +275,20 @@
   border-radius: @radius-card;
 }
 
+/* Where the browser could not draw a map (no WebGL2): the note sits in the frame the map had. */
+.map-unavailable {
+  /* `.map-container` is 100% wide, and without this the padding would be added on top of that. */
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: @space-6;
+  text-align: center;
+  color: @color-muted;
+  font-size: @text-sm;
+  background: @color-fill-subtle;
+}
+
 /*
  * MapLibre popups lie above the map's own panels (search, style and filter column: z-index 10, see
  * `.map-shell` above).

@@ -3930,10 +3930,10 @@ node-mailjet@6.0.11:
     json-bigint "^1.0.0"
     url-join "^4.0.0"
 
-nodemailer@^10.6.2:
-  version "10.6.2"
-  resolved "https://registry.yarnpkg.com/nodemailer/-/nodemailer-10.6.2.tgz#6b75c3a9171a9a69022d7b23846a15f9498c4c1d"
-  integrity sha512-YZFYjE+wUnu1/lCmB/maoHrU2S1WEsHX+1+91CBX4YCEuvr+Gh/ZJ0GWlaaUJ0iMfzKwYEBXfOK4YO5QLEbRMw==
+nodemailer@^10.6.3:
+  version "10.6.3"
+  resolved "https://registry.yarnpkg.com/nodemailer/-/nodemailer-10.6.3.tgz#a46f27f20740bbd1ca436446f87226a998b74197"
+  integrity sha512-Dv3Q5hYfKOhVzrs6NeJDJm29wurE9pgoVLu7u/o7yvyRQxh1TFTVMPmBtgAZA7SS3SP2nC3RcwMf7vgxlyc21g==
 
 nodemon@^3.1.14:
   version "3.1.14"

@@ -463,6 +463,7 @@
   "listings.status.statusLabel": "Durum",
   "listings.status.tooltip": "Bu ilanla ilgili durumunuzu takip edin: İletişime geçtiyseniz Başvuruldu, işe yaramadıysa Reddedildi, ya da aldıysanız Kabul edildi.",
   "map.title": "Harita Görünümü",
+  "map.unavailable": "WebGL2 kullanılamadığı için bu tarayıcı haritayı gösteremiyor. Tarayıcı ayarlarında kapatılmış veya bir eklenti tarafından engelleniyor olabilir.",
   "map.onlyValidAddresses": "Bu haritada yalnızca geçerli adresleri olan ilanlar gösterilir.",
   "map.filterJobLabel": "İş",
   "map.filterJobPlaceholder": "Tüm işler",

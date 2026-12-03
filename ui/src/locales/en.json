@@ -507,6 +507,7 @@
   "map.expand": "Enlarge map",
   "map.collapse": "Close enlarged map",
   "map.expandedLabel": "Enlarged map",
+  "map.unavailable": "This browser cannot display the map because WebGL2 is not available. It may be switched off in the browser settings or blocked by an extension.",
   "map.popupJob": "Job",
   "map.popupProvider": "Provider",
   "map.popupViewDetails": "View Details",

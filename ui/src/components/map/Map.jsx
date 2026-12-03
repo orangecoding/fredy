@@ -3,10 +3,10 @@
  * Licensed under Apache-2.0 with Commons Clause and Attribution/Naming Clause
  */
 
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@douyinfe/semi-ui-19';
 import { IconFullScreenStroked, IconShrinkScreenStroked } from '@douyinfe/semi-icons';
-import maplibregl from './maplibre.js';
+import maplibregl, { createMap } from './maplibre.js';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import '@mapbox/mapbox-gl-draw/dist/mapbox-gl-draw.css';
 import { addDrawingControl, fixMapboxDrawCompatibility, setupAreaFilterEventListeners } from './MapDrawingExtension.js';
@@ -228,6 +228,8 @@ export default function Map({
   const [buildingsValue, setBuildingsValue] = useControllableState(show3dBuildings, defaultShow3dBuildings);
   const [transitValue, setTransitValue] = useControllableState(showTransit, defaultShowTransit);
   const [isExpanded, setIsExpanded] = useControllableState(expanded, defaultExpanded);
+  /** Set once the browser turned the map down for want of WebGL2, see `createMap`. */
+  const [unavailable, setUnavailable] = useState(false);
 
   /**
    * The single entry point for control changes, so a controlled parent is told once per action.
@@ -291,7 +293,7 @@ export default function Map({
   useEffect(() => {
     if (mapRef.current) return; // Map already exists, don't reinitialize
 
-    mapRef.current = new maplibregl.Map({
+    const mapInstance = createMap({
       container: mapContainerRef.current,
       style: basemapStyle(styleValue, theme),
       center: initialCenter,
@@ -300,6 +302,13 @@ export default function Map({
       antialias: true,
       cooperativeGestures,
     });
+    // No WebGL2. Every effect below already does nothing without a map, so all that is left is to
+    // say so where the map would have been, and the page around it keeps working.
+    if (!mapInstance) {
+      setUnavailable(true);
+      return undefined;
+    }
+    mapRef.current = mapInstance;
 
     // Left, because the panels now live in the top right corner and a zoom button hiding behind
     // them helps nobody. Where drawing is enabled MapLibre simply stacks these below its tools.
@@ -759,6 +768,18 @@ export default function Map({
       marker?.remove();
     };
   }, [pickMode, onPick]);
+
+  // In the box the map would have filled, so the layout around it does not jump. Without the
+  // controls, panels and overlays: each of them acts on a map, and there is none.
+  if (unavailable) {
+    return (
+      <div className="map-shell">
+        <div className="map-container map-unavailable" role="status">
+          {t('map.unavailable')}
+        </div>
+      </div>
+    );
+  }
 
   const showControls = controlsMode === 'always' || (controlsMode === 'expanded' && isExpanded);
 
