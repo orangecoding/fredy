@@ -165,6 +165,14 @@ describe('DELETE /filtered', () => {
     expect(lastFilters().travelTimeFilter).toBeNull();
   });
 
+  it('deletes only what the overview shows for the address it names, and treats a missing one as any', async () => {
+    await del({ travelTimeMode: 'bike', travelTimeMaxMinutes: 15, travelTimeLabel: 'Nursery' });
+    expect(lastFilters().travelTimeFilter).toEqual({ mode: 'bike', maxMinutes: 15, label: 'Nursery' });
+
+    await del({ travelTimeMode: 'bike', travelTimeMaxMinutes: 15, travelTimeLabel: null });
+    expect(lastFilters().travelTimeFilter).toEqual({ mode: 'bike', maxMinutes: 15, label: null });
+  });
+
   it('builds the mobile mask from names rather than taking a number', async () => {
     await del({ connectivityMobileTech: '5g', connectivityMobileOperator: 'dt' });
     expect(lastFilters().connectivityMobileMask).toBe(filterMask('5g', 'dt'));

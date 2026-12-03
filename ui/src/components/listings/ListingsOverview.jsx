@@ -21,6 +21,7 @@ import ApplicationModal from '../../views/listings/components/ApplicationModal.j
 import { xhrDelete, xhrPost, errorMessage } from '../../services/xhr.js';
 import { useActions, useSelector } from '../../services/state/store.js';
 import { debounce, measuredPlaces } from '../../utils';
+import { commuteChoices } from '../transit/travelTimeFormat.js';
 import FilterSelect from './FilterSelect.jsx';
 import ListingsFilterPanel from './ListingsFilterPanel.jsx';
 import ActiveFilterChips from '../filters/ActiveFilterChips.jsx';
@@ -154,7 +155,7 @@ const ListingsOverview = ({ onAddListing } = {}) => {
   // control is not offered at all until there is something to measure from.
   // Place types count: somebody whose only entry is "a supermarket" still has travel times to
   // filter by, and hiding the control from them would be hiding their own data.
-  const hasAddresses = measuredPlaces(userSettings).length > 0;
+  const commuteOptions = useMemo(() => commuteChoices(measuredPlaces(userSettings)), [userSettings]);
 
   const activeFilterCount = countActiveFilters(values);
 
@@ -512,7 +513,7 @@ const ListingsOverview = ({ onAddListing } = {}) => {
         currencies={currencies}
         financeComplete={financeComplete}
         affordabilityHelp={affordabilityHelp}
-        hasAddresses={hasAddresses}
+        commuteOptions={commuteOptions}
         connectivityEnabled={generalSettings?.connectivityEnabled === true}
         onAffordabilityUsed={() => actions.tracking.trackPoi(pois.FINANCE_AFFORDABILITY_FILTER_USED)}
         onConnectivityFilterUsed={(kind) =>

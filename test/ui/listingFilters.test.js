@@ -282,6 +282,12 @@ describe('listingFilters', () => {
       expect(chip.label).not.toBe('transit:30');
     });
 
+    it('names the address the commute is measured from', () => {
+      const base = { ...defaults(), ...clearAllFilters() };
+      const [chip] = describeActiveFilters({ ...base, commute: 'transit:30:Work' }, { t });
+      expect(chip.label.startsWith('Work · listings.filterCommuteOption')).toBe(true);
+    });
+
     it('shows the hidden view as one chip, not two', () => {
       const values = { ...defaults(), ...showPatch('hidden') };
       expect(describeActiveFilters(values, { t })).toEqual([{ key: 'hidden', label: 'listings.filterHidden' }]);
@@ -314,6 +320,15 @@ describe('listingFilters', () => {
 
       expect(filter.travelTimeMode).toBe('transit');
       expect(filter.travelTimeMaxMinutes).toBe(30);
+      expect(filter.travelTimeLabel).toBeNull();
+    });
+
+    it('sends the address a commute value names', () => {
+      const { filter } = toListingsQuery({ ...defaults(), commute: 'bike:15:Nursery' });
+
+      expect(filter.travelTimeMode).toBe('bike');
+      expect(filter.travelTimeMaxMinutes).toBe(15);
+      expect(filter.travelTimeLabel).toBe('Nursery');
     });
 
     it('sends no travel time at all without a commute filter', () => {

@@ -3,7 +3,7 @@
  * Licensed under Apache-2.0 with Commons Clause and Attribution/Naming Clause
  */
 
-import { parseCommuteFilter } from '../../components/transit/travelTimeFormat.js';
+import { describeCommuteFilter, parseCommuteFilter } from '../../components/transit/travelTimeFormat.js';
 import { formatListingPrice } from '../price/priceService.js';
 import { formatDecimal } from '../number/numberService.js';
 
@@ -236,14 +236,17 @@ export function clearAllFilters() {
 }
 
 /**
- * Turns the combined commute value into the two query parameters the API takes.
+ * Turns the combined commute value into the query parameters the API takes.
  *
- * @param {string|null} value - e.g. `transit:30`.
- * @returns {{travelTimeMode: string, travelTimeMaxMinutes: number}|null}
+ * @param {string|null} value - e.g. `transit:30:Work`.
+ * @returns {{travelTimeMode: string, travelTimeMaxMinutes: number, travelTimeLabel: string|null}|null}
+ *   The label is `null` for a value that names no address, which the server reads as "any of them".
  */
 export function toTravelTimeQuery(value) {
   const parsed = parseCommuteFilter(value);
-  return parsed == null ? null : { travelTimeMode: parsed.mode, travelTimeMaxMinutes: parsed.maxMinutes };
+  return parsed == null
+    ? null
+    : { travelTimeMode: parsed.mode, travelTimeMaxMinutes: parsed.maxMinutes, travelTimeLabel: parsed.label };
 }
 
 /**
@@ -366,15 +369,7 @@ export function describeActiveFilters(values, { t, jobs = [], providers = [], lo
         stretch: t('listings.filterAffordabilityStretch'),
         unaffordable: t('listings.filterAffordabilityNo'),
       })[values.afford] ?? values.afford,
-    commute: () => {
-      const parsed = parseCommuteFilter(values.commute);
-      return parsed == null
-        ? values.commute
-        : t('listings.filterCommuteOption', {
-            mode: t(`travelTime.mode.${parsed.mode}`),
-            minutes: parsed.maxMinutes,
-          });
-    },
+    commute: () => describeCommuteFilter(values.commute, t) ?? values.commute,
     down: () => t('listings.filterDownstreamOption', { mbit: values.down }),
     fiber: () => t('listings.filterFiberOnly'),
     mtech: () => {

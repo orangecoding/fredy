@@ -5,7 +5,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useUrlState, parseNumber, parseString, parseBoolean } from '../../hooks/useSearchParamState.js';
-import { getAddresses } from '../../utils.js';
+import { getAddresses, measuredPlaces } from '../../utils.js';
 import maplibregl from '../../components/map/maplibre.js';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useActions, useSelector } from '../../services/state/store.js';
@@ -16,6 +16,7 @@ import {
   getBoundsFromCenter,
   getBoundsFromCoords,
   groupListingsByPosition,
+  withinCommute,
 } from './mapUtils.js';
 import { Select, Switch, Toast, Typography } from '@douyinfe/semi-ui-19';
 
@@ -39,7 +40,11 @@ import Headline from '../../components/headline/Headline.jsx';
 import { useTranslation, useLocale } from '../../services/i18n/i18n.jsx';
 import { keepPopupInView, mountPopupNode } from '../../components/map/popupContent.jsx';
 import NearbyStops from '../../components/transit/NearbyStops.jsx';
-import { COMMUTE_OPTIONS, parseCommuteFilter } from '../../components/transit/travelTimeFormat.js';
+import {
+  commuteChoices,
+  describeCommuteFilter,
+  withCurrentCommute,
+} from '../../components/transit/travelTimeFormat.js';
 import { formatEuroCompact } from '../../components/cards/chartTheme.js';
 import { normalizeTheme } from '../../services/theme/theme.js';
 
@@ -96,6 +101,7 @@ export default function MapView() {
   const userSettings = useSelector((state) => state.userSettings.settings);
   const homeAddresses = useMemo(() => getAddresses(userSettings), [userSettings]);
   const hasHome = homeAddresses.length > 0;
+  const commuteOptions = useMemo(() => commuteChoices(measuredPlaces(userSettings)), [userSettings]);
 
   const language = userSettings?.language ?? 'en';
   // Absent means off, which is why this needed no migration.
@@ -268,34 +274,17 @@ export default function MapView() {
     // A listing without a price ("on request") only drops out once a price limit is set; without
     // one it has nothing to fail, and hiding it always left it off the map with no filter active.
     const priceLimited = urlPriceMin != null || urlPriceMax != null;
-    return listings
-      .filter(
-        (listing) => mixedCurrencies || (listing.price ? listing.price >= min && listing.price <= max : !priceLimited),
-      )
-      .filter(withinCommute);
-  };
-
-  /**
-   * Whether a listing is reachable within the selected ceiling.
-   *
-   * Unlike the distance ring, which only recolours pins, this one hides them: a commute ceiling is
-   * asked as "show me only what I could actually live with", and a pin that fails it is noise.
-   *
-   * A listing that has not been routed yet has nothing to answer with and drops out, which is why
-   * this is off until it is asked for rather than on by default.
-   *
-   * @param {Object} listing
-   * @returns {boolean}
-   */
-  function withinCommute(listing) {
-    const parsed = parseCommuteFilter(commuteFilter);
-    if (parsed == null) {
-      return true;
-    }
-    return (Array.isArray(listing.travelTimes) ? listing.travelTimes : []).some(
-      (entry) => entry?.[parsed.mode]?.minutes != null && entry[parsed.mode].minutes <= parsed.maxMinutes,
+    return (
+      listings
+        .filter(
+          (listing) =>
+            mixedCurrencies || (listing.price ? listing.price >= min && listing.price <= max : !priceLimited),
+        )
+        // Unlike the distance ring, which only recolours pins, this one hides them: a commute ceiling
+        // is asked as "show me only what I could actually live with", and a pin that fails it is noise.
+        .filter((listing) => withinCommute(listing.travelTimes, commuteFilter))
     );
-  }
+  };
 
   // Whether any pin stands for more than one listing, which is the only thing the "stack" entry in
   // the legend explains. Computed from the same grouping the markers are built from, so the legend
@@ -796,15 +785,14 @@ export default function MapView() {
                     disabled={!hasHome}
                     onChange={(val) => setCommuteFilter(val ?? null)}
                     value={commuteFilter}
+                    dropdownMatchSelectWidth={false}
                     style={{ width: 150 }}
                   >
-                    {COMMUTE_OPTIONS.map(({ mode, minutes }) =>
-                      minutes.map((max) => (
-                        <Select.Option key={`${mode}:${max}`} value={`${mode}:${max}`}>
-                          {t('listings.filterCommuteOption', { mode: t(`travelTime.mode.${mode}`), minutes: max })}
-                        </Select.Option>
-                      )),
-                    )}
+                    {withCurrentCommute(commuteOptions, commuteFilter).map(({ value }) => (
+                      <Select.Option key={value} value={value}>
+                        {describeCommuteFilter(value, t)}
+                      </Select.Option>
+                    ))}
                   </Select>
                 </div>
 

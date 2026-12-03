@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { countActiveMapFilters } from '../../ui/src/views/listings/mapUtils.js';
+import { countActiveMapFilters, withinCommute } from '../../ui/src/views/listings/mapUtils.js';
 
 const none = { jobId: null, commute: null, priceMin: null, priceMax: null };
 
@@ -39,5 +39,32 @@ describe('countActiveMapFilters', () => {
 
   it('adds them up', () => {
     expect(countActiveMapFilters({ jobId: 'job-1', commute: 'car:15', priceMin: 1000, priceMax: null })).toBe(3);
+  });
+});
+
+describe('withinCommute', () => {
+  const travelTimes = [
+    { label: 'Work', transit: { minutes: 40 } },
+    { label: 'Nursery', transit: { minutes: 12 }, bike: { minutes: 8 } },
+  ];
+
+  it('hides nothing without a ceiling', () => {
+    expect(withinCommute([], null)).toBe(true);
+    expect(withinCommute(undefined, 'teleport:30')).toBe(true);
+  });
+
+  it('lets any address answer a value that names none', () => {
+    expect(withinCommute(travelTimes, 'transit:30')).toBe(true);
+  });
+
+  it('asks only the address a value names', () => {
+    expect(withinCommute(travelTimes, 'transit:30:Work')).toBe(false);
+    expect(withinCommute(travelTimes, 'transit:45:Work')).toBe(true);
+    expect(withinCommute(travelTimes, 'bike:15:Nursery')).toBe(true);
+  });
+
+  it('fails a listing with no answer in that mode, or none at all', () => {
+    expect(withinCommute(travelTimes, 'bike:30:Work')).toBe(false);
+    expect(withinCommute([], 'transit:30:Work')).toBe(false);
   });
 });

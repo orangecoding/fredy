@@ -11,9 +11,12 @@ import {
   commuteBand,
   commuteBandMode,
   commuteBudgetOf,
+  commuteChoices,
+  describeCommuteFilter,
   hasAnyTime,
   parseCommuteFilter,
   primaryMode,
+  withCurrentCommute,
 } from '../../ui/src/components/transit/travelTimeFormat.js';
 
 describe('travelTimeFormat', () => {
@@ -99,7 +102,16 @@ describe('travelTimeFormat', () => {
 
   describe('parseCommuteFilter', () => {
     it('reads mode and ceiling out of one value', () => {
-      expect(parseCommuteFilter('transit:30')).toEqual({ mode: 'transit', maxMinutes: 30 });
+      expect(parseCommuteFilter('transit:30')).toEqual({ mode: 'transit', maxMinutes: 30, label: null });
+    });
+
+    it('reads the address after the ceiling, colons and all', () => {
+      expect(parseCommuteFilter('bike:15:Work')).toEqual({ mode: 'bike', maxMinutes: 15, label: 'Work' });
+      expect(parseCommuteFilter('transit:30:Office: 2nd floor').label).toBe('Office: 2nd floor');
+    });
+
+    it('treats an empty address as any address', () => {
+      expect(parseCommuteFilter('transit:30:').label).toBeNull();
     });
 
     it('refuses half a filter', () => {
@@ -107,6 +119,90 @@ describe('travelTimeFormat', () => {
       expect(parseCommuteFilter('teleport:30')).toBeNull();
       expect(parseCommuteFilter('transit:0')).toBeNull();
       expect(parseCommuteFilter(null)).toBeNull();
+    });
+  });
+
+  describe('commuteChoices', () => {
+    it('offers each address only the ceilings of the mode it is measured in', () => {
+      const choices = commuteChoices([
+        { label: 'Work', mode: 'transit' },
+        { label: 'Nursery', mode: 'bike' },
+      ]);
+      expect(choices.map((choice) => choice.value)).toEqual([
+        'transit:15:Work',
+        'transit:30:Work',
+        'transit:45:Work',
+        'transit:60:Work',
+        'bike:15:Nursery',
+        'bike:30:Nursery',
+      ]);
+    });
+
+    it('measures an address without a mode by public transport, as the sweep does', () => {
+      const [first] = commuteChoices([{ label: 'Work' }]);
+      expect(first).toEqual({ value: 'transit:15:Work', label: 'Work', mode: 'transit', maxMinutes: 15 });
+    });
+
+    it('offers place types like any other address', () => {
+      const choices = commuteChoices([{ kind: 'category', category: 'supermarket', label: 'Groceries', mode: 'walk' }]);
+      expect(choices.map((choice) => choice.value)).toEqual(['walk:15:Groceries', 'walk:30:Groceries']);
+    });
+
+    it('skips an address without a label, which no travel time could be stored under', () => {
+      expect(commuteChoices([{ mode: 'car' }, { label: '', mode: 'car' }])).toEqual([]);
+      expect(commuteChoices(null)).toEqual([]);
+    });
+
+    it('builds values the parser reads back', () => {
+      for (const choice of commuteChoices([{ label: 'Work', mode: 'car' }])) {
+        expect(parseCommuteFilter(choice.value)).toEqual({
+          mode: choice.mode,
+          maxMinutes: choice.maxMinutes,
+          label: choice.label,
+        });
+      }
+    });
+  });
+
+  describe('withCurrentCommute', () => {
+    const choices = commuteChoices([{ label: 'Work', mode: 'car' }]);
+
+    it('leaves the choices alone when the current value is one of them, or there is none', () => {
+      expect(withCurrentCommute(choices, 'car:30:Work')).toBe(choices);
+      expect(withCurrentCommute(choices, null)).toBe(choices);
+    });
+
+    it('adds a value no choice carries, such as an old link without an address', () => {
+      expect(withCurrentCommute(choices, 'transit:30').map((choice) => choice.value)).toEqual([
+        'car:15:Work',
+        'car:30:Work',
+        'car:45:Work',
+        'transit:30',
+      ]);
+    });
+
+    it('does not offer a value nobody can read', () => {
+      expect(withCurrentCommute(choices, 'teleport:30')).toBe(choices);
+    });
+  });
+
+  describe('describeCommuteFilter', () => {
+    const t = (key, vars) => (vars == null ? key : `${key}:${JSON.stringify(vars)}`);
+
+    it('puts the address in front of the ceiling', () => {
+      expect(describeCommuteFilter('transit:30:Work', t)).toBe(
+        'Work · listings.filterCommuteOption:{"mode":"travelTime.mode.transit","minutes":30}',
+      );
+    });
+
+    it('says only the ceiling for a value without an address', () => {
+      expect(describeCommuteFilter('car:15', t)).toBe(
+        'listings.filterCommuteOption:{"mode":"travelTime.mode.car","minutes":15}',
+      );
+    });
+
+    it('has nothing to say about an unusable value', () => {
+      expect(describeCommuteFilter('teleport:30', t)).toBeNull();
     });
   });
 

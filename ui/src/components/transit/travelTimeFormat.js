@@ -24,7 +24,7 @@ export const TRAVEL_MODES = [
  * not a commute at all.
  * @type {Array<{mode: string, minutes: number[]}>}
  */
-export const COMMUTE_OPTIONS = [
+const COMMUTE_OPTIONS = [
   { mode: 'transit', minutes: [15, 30, 45, 60] },
   { mode: 'car', minutes: [15, 30, 45] },
   { mode: 'bike', minutes: [15, 30] },
@@ -129,21 +129,94 @@ export function commuteBand(entry, address) {
 }
 
 /**
- * Splits the combined commute filter value into its two halves.
+ * Splits the combined commute filter value into its parts.
  *
- * Mode and ceiling travel as one string (`transit:30`) so a bookmarked URL can never carry half a
- * filter that the other side then has to guess the rest of.
+ * Mode, ceiling and address travel as one string (`transit:30:Work`) so a bookmarked URL can never
+ * carry half a filter that the other side then has to guess the rest of. The address comes last and
+ * takes everything after the second colon, so a label that has a colon of its own survives. A value
+ * without one (`transit:30`, as every link made before the address was part of it) asks about any of
+ * the user's addresses.
  *
  * @param {string|null|undefined} value
- * @returns {{mode: string, maxMinutes: number}|null} `null` for anything unusable.
+ * @returns {{mode: string, maxMinutes: number, label: string|null}|null} `null` for anything unusable.
  */
 export function parseCommuteFilter(value) {
-  const [mode, minutes] = String(value ?? '').split(':');
+  const [mode, minutes, ...rest] = String(value ?? '').split(':');
   const parsed = Number.parseInt(minutes, 10);
   if (!TRAVEL_MODES.some((entry) => entry.key === mode) || !Number.isFinite(parsed) || parsed <= 0) {
     return null;
   }
-  return { mode, maxMinutes: parsed };
+  const label = rest.join(':');
+  return { mode, maxMinutes: parsed, label: label === '' ? null : label };
+}
+
+/**
+ * The "reachable within" choices for the user's own addresses, address by address in the order they
+ * are saved.
+ *
+ * Each address offers only the ceilings of the mode it is measured in. The sweep measures an address
+ * in that one mode (public transport as an estimate, or the street mode the address is set to), and
+ * only opening a listing fills in the others, so a ceiling in any other mode would match just the
+ * listings somebody happened to open. It is also the mode a job's commute limits are judged in.
+ *
+ * Every value names its address: with work and a nursery saved, "30 minutes" has to say which of the
+ * two, or a flat next to the nursery passes a filter that was meant for the way to work.
+ *
+ * @param {Array<Object>|null|undefined} addresses - The places travel times are measured to, as
+ *   `measuredPlaces` returns them.
+ * @returns {Array<{value: string, label: string, mode: string, maxMinutes: number}>} One entry per
+ *   address and ceiling, `value` in the form {@link parseCommuteFilter} reads.
+ */
+export function commuteChoices(addresses) {
+  return (Array.isArray(addresses) ? addresses : [])
+    .filter((address) => typeof address?.label === 'string' && address.label !== '')
+    .flatMap((address) => {
+      const mode = commuteBandMode(null, address);
+      const ceilings = COMMUTE_OPTIONS.find((option) => option.mode === mode)?.minutes ?? [];
+      return ceilings.map((maxMinutes) => ({
+        value: `${mode}:${maxMinutes}:${address.label}`,
+        label: address.label,
+        mode,
+        maxMinutes,
+      }));
+    });
+}
+
+/**
+ * The choices to show in a commute select, with the value it currently holds among them.
+ *
+ * A select shows a value none of its options carries as the bare encoding, `transit:30`. That is
+ * what every link made before a value named its address holds, and what is left once an address
+ * has been renamed, so such a value gets an option of its own and reads as words like the others.
+ *
+ * @param {Array<{value: string}>} choices - As {@link commuteChoices} builds them.
+ * @param {string|null|undefined} current - The `commute` URL value.
+ * @returns {Array<{value: string}>}
+ */
+export function withCurrentCommute(choices, current) {
+  if (parseCommuteFilter(current) == null || choices.some((choice) => choice.value === current)) {
+    return choices;
+  }
+  return [...choices, { value: current }];
+}
+
+/**
+ * A commute filter value the way it is read out, for the drawer's options and the chip alike.
+ *
+ * @param {string|null|undefined} value - As {@link parseCommuteFilter} reads it.
+ * @param {(key: string, vars?: Object) => string} t
+ * @returns {string|null} e.g. "Work · Public transport ≤ 30 min", `null` for anything unusable.
+ */
+export function describeCommuteFilter(value, t) {
+  const parsed = parseCommuteFilter(value);
+  if (parsed == null) {
+    return null;
+  }
+  const ceiling = t('listings.filterCommuteOption', {
+    mode: t(`travelTime.mode.${parsed.mode}`),
+    minutes: parsed.maxMinutes,
+  });
+  return parsed.label == null ? ceiling : `${parsed.label} · ${ceiling}`;
 }
 
 /**

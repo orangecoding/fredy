@@ -197,3 +197,28 @@ export const countActiveMapFilters = ({ jobId, commute, priceMin, priceMax }) =>
   const active = [jobId != null, parseCommuteFilter(commute) != null, bounded(priceMin) || bounded(priceMax)];
   return active.filter(Boolean).length;
 };
+
+/**
+ * Whether a listing is reachable within the map's commute ceiling.
+ *
+ * The same question the listings overview asks the server, answered from the travel times the map
+ * already has: a ceiling in one mode, and when the value names an address, from that address only.
+ * A listing that has not been routed yet has nothing to answer with and fails, as it does there.
+ *
+ * @param {Array<Object>|null|undefined} travelTimes - The listing's stored travel times, one per
+ *   address, each carrying its `label` and a `{minutes}` per mode.
+ * @param {string|null|undefined} commute - The `commute` URL value, e.g. `transit:30:Work`.
+ * @returns {boolean} `true` without a usable ceiling, which hides nothing.
+ */
+export const withinCommute = (travelTimes, commute) => {
+  const parsed = parseCommuteFilter(commute);
+  if (parsed == null) {
+    return true;
+  }
+  return (Array.isArray(travelTimes) ? travelTimes : []).some(
+    (entry) =>
+      (parsed.label == null || entry?.label === parsed.label) &&
+      entry?.[parsed.mode]?.minutes != null &&
+      entry[parsed.mode].minutes <= parsed.maxMinutes,
+  );
+};
