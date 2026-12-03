@@ -226,7 +226,7 @@ The mobile API validates parameters **per real estate type**. Sending one that d
 
 | Parameter | Accepted for |
 |---|---|
-| `exclusioncriteria`, `osmtags`, `fulltext`, `semanticquery`, `tenantNetwork`, `sorting`, `publishedafter` | every type |
+| `exclusioncriteria`, `osmtags`, `fulltext`, `semanticquery`, `tenantNetwork`, `sorting`, `publishedafter`, `bbox` | every type |
 | `price`, `freeofcourtageonly` | every type except `assistedliving`, `compulsoryauction` |
 | `energyefficiencyclasses`, `minimuminternetspeed` | every type except `livingbuysite`, `garagebuy`, `garagerent`, `assistedliving` |
 | `equipment` | `apartmentrent`, `apartmentbuy`, `houserent`, `housebuy`, `flatshareroom`, `shorttermaccommodation`, `assistedliving` |
@@ -274,6 +274,7 @@ haus-mit-garage-kaufen?equipment=cellar          -> cellar alone, not cellar plu
 | `…?geocodes=1276010037,1276010014` | `searchType=region&geocodes=1276010037,1276010014` (districts replace the path's city) |
 | `/Suche/radius/<type>?geocoordinates=lat;lng;km` | `searchType=radius&geocoordinates=lat;lng;km` |
 | `/Suche/shape/<type>?shape=…` | `searchType=shape&shape=<polyline>` |
+| `…?bbox=…` (map section) | `bbox=…` verbatim, on top of whatever the path anchors |
 | `/regional/<state>/<municipality>/<type>` (Austrian site) | `searchType=region&geocodes=/at/<state>/<municipality>` |
 | `/regional/oesterreich/<type>` (Austrian site) | `searchType=region&geocodes=/at` - the API rejects `/at/oesterreich` |
 
@@ -284,3 +285,5 @@ whichever way a Viennese district is spelled (`1-bezirk-innere-stadt`, `innere-s
 expressed at all and have to be widened.
 
 The `shape` parameter arrives in two flavours: base64 wrapped (map editor links, padded with `.` instead of `=`) or as a bare Google Encoded Polyline (shapes drawn by hand). Decoding a bare polyline does not fail loudly, it produces invalid UTF-8 and the API answers `400 Cannot parse shape`, so the translator only decodes input that could be base64 and only keeps a decode that looks like a polyline.
+
+`bbox` is the map section a search was narrowed to on the website's map: the same base64 wrapped polyline as `shape`, here the four corners of a rectangle. The mobile API knows the parameter under the same name for every type, takes the web value verbatim and intersects it with the location (housebuy across NRW: 47482 without, 3833 with; the Krefeld region 630 -> 607; Köln, outside the box, 0). A value it cannot read answers `400 Cannot parse shape`. It is therefore forwarded like any other filter.

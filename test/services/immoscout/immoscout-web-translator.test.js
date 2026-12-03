@@ -288,6 +288,7 @@ describe('#immoscout-mobile URL conversion', () => {
       ['osmtags=subway,park', 'wohnung-mieten', 'osmtags', 'subway,park'],
       ['freeofcourtageonly=true', 'haus-kaufen', 'freeofcourtageonly', 'true'],
       ['sorting=-firstactivation', 'wg-zimmer', 'sorting', '-firstactivation'],
+      ['bbox=cWN8d0h5a2xlQGFzY0E-P190ZEJgc2NBPw..', 'haus-kaufen', 'bbox', 'cWN8d0h5a2xlQGFzY0E-P190ZEJgc2NBPw..'],
     ])('should forward %s on %s', (queryParam, slug, param, value) => {
       expect(paramsOf(`${DUESSELDORF}/${slug}?${queryParam}`).get(param)).toBe(value);
     });

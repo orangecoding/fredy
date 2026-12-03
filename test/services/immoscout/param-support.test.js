@@ -106,6 +106,7 @@ describe('#immoscout parameter support', () => {
       'tenantNetwork',
       'sorting',
       'publishedafter',
+      'bbox',
     ])('should accept %s for every type', (param) => {
       expect(ALL_TYPES.filter((realType) => !isSupported(param, 'x', realType))).toEqual([]);
     });
