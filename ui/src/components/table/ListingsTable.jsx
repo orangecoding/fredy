@@ -12,7 +12,6 @@ import * as timeService from '../../services/time/timeService.js';
 import StatusControl from '../listings/StatusControl.jsx';
 import AffordabilityChip from '../listings/AffordabilityChip.jsx';
 import { rentIncludesCharges } from '../../services/finance/rentBasis.js';
-import PriceChangeBadge from '../listings/PriceChangeBadge.jsx';
 import PricePerSqmBadge from '../listings/PricePerSqmBadge.jsx';
 import ScamBadge from '../listings/ScamBadge.jsx';
 import WatchToggle from '../listings/WatchToggle.jsx';
@@ -98,6 +97,12 @@ const ListingsTable = ({
                 <span className="listingsTable__row__amount">
                   {formatListingPrice(item.price, locale, item.currency)}
                 </span>
+                {/* The price before the most recent change, struck through beside the current one. */}
+                {Number(item.previous_price) > 0 && item.price !== Number(item.previous_price) && (
+                  <s className="listingsTable__row__previous">
+                    {formatListingPrice(item.previous_price, locale, item.currency)}
+                  </s>
+                )}
                 <span className="listingsTable__row__perSqm">
                   <PricePerSqmBadge listing={item} />
                   <AffordabilityChip
@@ -105,12 +110,6 @@ const ListingsTable = ({
                     dealType={item.dealType}
                     chargesIncluded={rentIncludesCharges(item)}
                     financeCountry={item.financeCountry}
-                  />
-                  <PriceChangeBadge
-                    currency={item.currency}
-                    price={item.price}
-                    previousPrice={item.previous_price}
-                    changedAt={item.price_changed_at}
                   />
                 </span>
               </>
