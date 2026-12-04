@@ -12,6 +12,7 @@ import { buildObjectFacts } from '../listingFacts.js';
 import { formatDeviation } from '../../../services/listings/marketBenchmark.js';
 import { formatEuro } from '../../../components/cards/chartTheme.js';
 import { useTranslation, useLocale } from '../../../services/i18n/i18n.jsx';
+import { formatListingPrice } from '../../../services/price/priceService.js';
 import './ListingKeyFacts.less';
 
 /**
@@ -77,6 +78,10 @@ export default function ListingKeyFacts({ listing, priceHistory, financeThreshol
     formatEuro,
   });
 
+  // The price before the most recent change, shown struck through beside the current one.
+  const previousPrice = Number(listing.previous_price);
+  const hasPriceChange = previousPrice > 0 && listing.price != null && listing.price !== previousPrice;
+
   return (
     <section className="listing-card listing-keyfacts">
       {/* Named for the outline a screen reader announces, not drawn: the price beside the
@@ -88,6 +93,9 @@ export default function ListingKeyFacts({ listing, priceHistory, financeThreshol
         <span className="listing-keyfacts__amount">{price.amount}</span>
         {price.currency && <span className="listing-keyfacts__currency">{price.currency}</span>}
         {price.reference && <span className="listing-keyfacts__reference">{price.reference}</span>}
+        {hasPriceChange && (
+          <s className="listing-keyfacts__previous">{formatListingPrice(previousPrice, locale, listing.currency)}</s>
+        )}
       </div>
 
       {(benchmark?.verdict != null || affordability) && (

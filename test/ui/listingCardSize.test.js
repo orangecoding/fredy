@@ -45,7 +45,7 @@ describe('the living space on a listing card (#538)', () => {
   it('closes the price row as a pill, and only when the size is known', () => {
     const row = grid.match(/<div className="listingsGrid__card__price">[\s\S]*?\n {16}<\/div>/)?.[0] ?? '';
     expect(row).toMatch(
-      /<PriceChangeBadge[\s\S]*?\/>\s*\{item\.size != null && \(\s*<span className="listingsGrid__card__size">\{formatDecimal\(item\.size, locale\)\} m²<\/span>/,
+      /<AffordabilityChip[\s\S]*?\/>\s*\{item\.size != null && \(\s*<span className="listingsGrid__card__size">\{formatDecimal\(item\.size, locale\)\} m²<\/span>/,
     );
   });
 
