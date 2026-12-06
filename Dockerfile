@@ -42,11 +42,13 @@ FROM node:24-trixie-slim
 # NOTE: Real Windows fonts (Segoe UI, Calibri, etc.) can't be bundled here since
 # they require copying licensed files off an actual Windows install, which is
 # why launchBrowser makes both engines pose as Linux rather than Windows here.
+# Clearcote uses Mesa EGL (libegl1 + libgl1-mesa-dri) on headless Linux so WebGL
+# limits match the claimed Mesa GPU (16384 textures) instead of SwiftShader (8192).
 # tini is the container's init (see ENTRYPOINT below) and must survive the build-tool purge.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl ca-certificates tini xz-utils fonts-liberation libasound2t64 \
     libatk-bridge2.0-0t64 libatk1.0-0t64 libcups2t64 libdbus-1-3 \
-    libdrm2 libgbm1 libgtk-3-0t64 libnspr4 libnss3 \
+    libdrm2 libegl1 libgbm1 libgl1-mesa-dri libgtk-3-0t64 libnspr4 libnss3 \
     libx11-xcb1 libxcomposite1 libxdamage1 libxrandr2 xdg-utils \
     fonts-noto-color-emoji fonts-freefont-ttf fonts-unifont \
     fonts-ipafont-gothic fonts-wqy-zenhei fonts-tlwg-loma-otf \
