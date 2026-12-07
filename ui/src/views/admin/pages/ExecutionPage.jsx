@@ -157,6 +157,15 @@ export default function ExecutionPage() {
         />
       </SegmentPart>
 
+      <SegmentPart name={t('settings.browserCdpUrl')} helpText={t('settings.browserCdpUrlHelp')} helpMode="popover">
+        <Input
+          type="text"
+          placeholder={t('settings.browserCdpUrlPlaceholder')}
+          value={form.browserCdpUrl}
+          onChange={(value) => setField('browserCdpUrl', value)}
+        />
+      </SegmentPart>
+
       <SegmentPart
         name={t('settings.priceTracking')}
         helpText={

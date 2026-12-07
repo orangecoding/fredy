@@ -257,6 +257,31 @@ describe('services/jobs/jobExecutionService', () => {
     expect(calls.closeBrowser).toEqual([]);
   });
 
+  it('forwards live proxyUrl and browserCdpUrl settings into launchBrowser', async () => {
+    state.providers = [
+      {
+        metaInformation: { id: 'browser-provider' },
+        createConfig: vi.fn(() => ({ url: 'https://browser.example/', getListings: vi.fn() })),
+      },
+    ];
+    state.jobsById.j1 = { id: 'j1', enabled: true, userId: 'u1', provider: [{ id: 'browser-provider' }] };
+
+    await initService({
+      demoMode: false,
+      proxyUrl: ' http://proxy.example:8080 ',
+      browserCdpUrl: ' http://browser.example:9222 ',
+    });
+    bus.emit('jobs:runOne', { jobId: 'j1' });
+    await vi.waitFor(() => expect(calls.markFinished).toEqual(['j1']));
+
+    expect(calls.launchBrowser).toEqual([
+      [
+        'https://browser.example/',
+        { proxyUrl: 'http://proxy.example:8080', browserCdpUrl: 'http://browser.example:9222' },
+      ],
+    ]);
+  });
+
   describe('onboarding tour', () => {
     const tourJob = {
       id: 'tour-u1',

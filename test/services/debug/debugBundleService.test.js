@@ -91,6 +91,15 @@ describe('services/debug/debugBundleService.js', () => {
       expect(sys).toContain('port: 9998');
     });
 
+    it('redacts browserCdpUrl host and query token in sys.txt', async () => {
+      const sys = await svc.buildSystemInfo({
+        settings: { browserCdpUrl: 'http://browser.internal.example:9222/?token=CANARY_SECRET' },
+      });
+      expect(sys).not.toContain('CANARY_SECRET');
+      expect(sys).not.toContain('browser.internal.example');
+      expect(sys).toContain('browserCdpUrl: http://<redacted>:9222/?token=%3Credacted%3E');
+    });
+
     it('redacts the host of baseUrl, which used to expose the deployment', async () => {
       const sys = await svc.buildSystemInfo({
         settings: { baseUrl: 'https://fredy.intranet.acme.corp/immo' },

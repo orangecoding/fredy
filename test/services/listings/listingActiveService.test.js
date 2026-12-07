@@ -257,14 +257,17 @@ describe('services/listings/listingActiveService', () => {
       expect(state.closed).toHaveLength(0);
     });
 
-    it('starts the browser behind the configured proxy, like every other browser', async () => {
+    it('starts the browser behind the configured proxy and remote CDP endpoint, like every other browser', async () => {
       state.due = [listing('alive')];
-      state.settings = { proxyUrl: 'http://proxy.example:8080' };
+      state.settings = { proxyUrl: 'http://proxy.example:8080', browserCdpUrl: 'http://browser.example:9222' };
       const runActiveChecker = await loadService(undefined, browserConfig());
 
       await runActiveChecker();
 
-      expect(state.launches[0]).toMatchObject({ proxyUrl: 'http://proxy.example:8080' });
+      expect(state.launches[0]).toMatchObject({
+        proxyUrl: 'http://proxy.example:8080',
+        browserCdpUrl: 'http://browser.example:9222',
+      });
     });
 
     it('closes the browser when a probe throws, and counts the throw as a failure', async () => {

@@ -19,6 +19,7 @@ const STORED_SETTINGS = {
   sessionTTL: 4,
   sqlitepath: '/db',
   proxyUrl: 'http://user:hunter2@proxy.example:8080',
+  browserCdpUrl: 'http://browser.example:9222/?token=secret-cdp-token',
   workingHours: { from: '08:00', to: '20:00' },
   session_secret: 'super-secret-signing-key',
   proxyAuthSecret: 'shared-with-the-proxy',
@@ -108,6 +109,7 @@ describe('settings exposure', () => {
       const handler = await loadGetHandler(true);
       const payload = await handler({});
       expect(payload.proxyUrl).toBe(STORED_SETTINGS.proxyUrl);
+      expect(payload.browserCdpUrl).toBe(STORED_SETTINGS.browserCdpUrl);
       expect(payload.sqlitepath).toBe('/db');
       expect(payload.sessionTTL).toBe(4);
     });
@@ -115,7 +117,15 @@ describe('settings exposure', () => {
     it('withholds operator configuration from a non-admin', async () => {
       const handler = await loadGetHandler(false);
       const payload = await handler({});
-      for (const secret of ['proxyUrl', 'sqlitepath', 'sessionTTL', 'port', 'baseUrl', 'session_secret']) {
+      for (const secret of [
+        'proxyUrl',
+        'browserCdpUrl',
+        'sqlitepath',
+        'sessionTTL',
+        'port',
+        'baseUrl',
+        'session_secret',
+      ]) {
         expect(payload).not.toHaveProperty(secret);
       }
     });
