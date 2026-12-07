@@ -482,6 +482,18 @@ describe('remote CDP browser (browserCdpUrl)', () => {
     expect(allWarns).toContain('ws://browser-host:9222/ws');
   });
 
+  it('does not garble error text when a WebSocket URL has a short password', async () => {
+    const localBrowser = { close: vi.fn(async () => {}) };
+    connectMock.mockRejectedValueOnce(new Error('Unexpected server response: 401')).mockResolvedValueOnce(localBrowser);
+
+    await launchBrowser('https://www.immowelt.de/', {
+      browserCdpUrl: 'ws://user:x@browser-host:9222/ws',
+    });
+
+    const warnLine = loggerMock.warn.mock.calls[0].join(' ');
+    expect(warnLine).toContain('Unexpected server response: 401');
+  });
+
   it('treats whitespace-only proxyUrl as unset and fails fast on malformed proxyUrl before connecting', async () => {
     const { browser } = createRemoteBrowser();
     connectMock.mockResolvedValue(browser);
