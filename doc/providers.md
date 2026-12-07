@@ -438,3 +438,27 @@ This is not an endorsement, pick whatever fits your budget. For low-volume use l
 pay-as-you-go plan (e.g. IPRoyal) or a cheap entry tier (e.g. Webshare) is usually plenty. Select
 **Germany** as the proxy location and keep the search interval reasonable, the higher the interval,
 the less you look like a bot.
+
+### Remote browser (CDP)
+
+If Fredy runs on Linux arm64 (or any host where you want to offload the browser), you can point it
+at an external CDP browser such as Clearcote on an amd64 host under Administration → Execution →
+Remote browser URL (CDP). Supported formats:
+
+```
+http://browser-host:9222
+ws://browser-host:9222/devtools/browser/...
+```
+
+Do not put `user:pass@` in `http(s)://` URLs (`fetch()` rejects credentials in URLs); pass a token
+as a query parameter or use `ws(s)://`. The setting takes effect on the next run (no restart
+needed). If the remote browser is unreachable or times out, Fredy logs a redacted warning and falls
+back to local Clearcote. Authenticated SOCKS5 proxies do not work on the remote path (use an HTTP
+proxy or a SOCKS5 proxy without credentials).
+
+Local Clearcote starts a fresh browser with a random fingerprint seed, `de-DE` locale and
+`Europe/Berlin` timezone on every launch. On the remote CDP path Fredy connects to an already
+running browser and opens an isolated `BrowserContext` per run. Each context keeps its own cookies
+and site storage, while the fingerprint and process settings come from the remote browser itself, so
+all jobs, the alive checker and the price tracker look like one device to DataDome. Start the remote
+browser with `de-DE` and `Europe/Berlin`, and expect one fingerprint across runs.
