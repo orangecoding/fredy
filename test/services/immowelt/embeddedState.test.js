@@ -17,6 +17,12 @@ const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../
 const RECORDED = fs.readFileSync(path.join(FIXTURES, 'immowelt_serp.html'), 'utf8');
 
 /**
+ * SeLoger's recorded result page: a Paris rental search, sorted by date, 30 hits and 4 suggestions,
+ * from the build that hands its search over as a plain object.
+ */
+const SELOGER_RECORDED = fs.readFileSync(path.join(FIXTURES, 'seloger_serp.html'), 'utf8');
+
+/**
  * A result page carrying the given `pageProps`, packed the way immowelt packs them.
  *
  * @param {object} pageProps what the decompressed search state holds
@@ -29,7 +35,21 @@ function resultPage(pageProps) {
   )});</script></head><body></body></html>`;
 }
 
-describe('#immowelt result page reader', () => {
+/**
+ * A result page carrying the given search props as SeLoger's build hands them over: a plain object,
+ * no compression and no `pageProps` around it.
+ *
+ * @param {object} props what the search state holds
+ * @returns {string} the page source
+ */
+function plainResultPage(props) {
+  const state = { data: { mfe_seom_resolver_serp_sl: {}, 'classified-serp-data': props } };
+  return `<html><head><script id="__UFRN_FETCHER__">window["__UFRN_FETCHER__"]=JSON.parse(${JSON.stringify(
+    JSON.stringify(state),
+  )});</script></head><body></body></html>`;
+}
+
+describe('#platform result page reader', () => {
   it('reads every card of the recorded page, in the order the page shows them', () => {
     const classifieds = readSearchResults(RECORDED);
 
@@ -93,6 +113,58 @@ describe('#immowelt result page reader', () => {
     const garbled =
       '<script id="__UFRN_FETCHER__">window["__UFRN_FETCHER__"]=JSON.parse("{\\"data\\":{\\"classified-serp-init-data\\":\\"!!\\"}}");</script>';
     expect(readSearchResults(garbled)).toBeNull();
+  });
+
+  describe("SeLoger's build", () => {
+    it('reads every hit of the recorded page, in the order the page shows them', () => {
+      const classifieds = readSearchResults(SELOGER_RECORDED);
+
+      expect(classifieds).toHaveLength(30);
+      expect(new Set(classifieds.map((card) => card.id)).size).toBe(30);
+      expect(classifieds[0].id).toBe('2631VWSZWWT4');
+    });
+
+    // The page carries the cards of the suggestions below the hits in the same map; they matched no
+    // part of the search.
+    it('leaves out the suggestions, whose cards the page carries too', () => {
+      const suggested = ['2621QNJKJMPC', '262WJX763YSV', '26IXU5VIQU62', '26BBP6NW2X86'];
+      expect(SELOGER_RECORDED).toContain(suggested[0]);
+
+      const ids = readSearchResults(SELOGER_RECORDED).map((card) => card.id);
+      expect(ids.filter((id) => suggested.includes(id))).toEqual([]);
+    });
+
+    it('hands normalizeClassified cards it reads into complete listings', () => {
+      for (const listing of readSearchResults(SELOGER_RECORDED).map(normalizeClassified)) {
+        expect(listing.link).toMatch(/^https:\/\/www\.(seloger|bellesdemeures)\.com\//);
+        expect(listing.title).not.toBe('');
+        expect(listing.price).toBeTypeOf('number');
+        expect(listing.size).toBeTypeOf('number');
+        expect(listing.rooms).toBeTypeOf('number');
+        expect(listing.address).not.toBe('');
+        expect(listing.image).toMatch(/^https:\/\//);
+        expect(listing.publishedAt).toBeTypeOf('number');
+      }
+    });
+
+    it('keeps the order the ids give, and skips an id without a card', () => {
+      const html = plainResultPage({
+        classifieds: ['b', 'gone', 'a'],
+        classifiedsData: { a: { id: 'a' }, b: { id: 'b' } },
+      });
+
+      expect(readSearchResults(html).map((card) => card.id)).toEqual(['b', 'a']);
+    });
+
+    it('answers a search without hits with an empty list, and a failed one with null', () => {
+      expect(readSearchResults(plainResultPage({ classifieds: [], classifiedsData: {} }))).toEqual([]);
+      expect(readSearchResults(plainResultPage({ apiError: true, classifieds: [], classifiedsData: {} }))).toBeNull();
+    });
+
+    it('answers null for a search state that is no object, or carries no list of hits', () => {
+      expect(readSearchResults(plainResultPage({ classifiedsData: {} }))).toBeNull();
+      expect(readSearchResults(plainResultPage(null))).toBeNull();
+    });
   });
 
   // The same scan reads the exposé's state; a description ending in a bracketed aside must not end it.

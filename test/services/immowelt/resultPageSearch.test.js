@@ -21,31 +21,71 @@ vi.mock('../../../lib/services/immowelt/immoweltBff.js', () => ({
 
 const { fetchResultPageHtml, searchClassifieds } = await import('../../../lib/services/immowelt/immoweltBff.js');
 const { default: logger } = await import('../../../lib/services/logger.js');
-const { buildClassifiedProvider } = await import('../../../lib/services/immowelt/platformProvider.js');
+const immowelt = await import('../../../lib/provider/immowelt.js');
+const seloger = await import('../../../lib/provider/seloger.js');
 
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../testFixtures');
-const RECORDED = fs.readFileSync(path.join(FIXTURES, 'immowelt_serp.html'), 'utf8');
+const fixture = (name) => fs.readFileSync(path.join(FIXTURES, name), 'utf8');
 
-const SEARCH_URL =
-  'https://www.immowelt.de/classified-search?distributionTypes=Rent&estateTypes=Apartment&locations=AD08DE6345&order=DateDesc&page=2';
 const BROWSER = {};
 
-describe('#immowelt platform provider search', () => {
+/**
+ * The two portals, each with its recorded result page and a search url on page 2. Their pages hand
+ * the cards over in different builds (immowelt packs them, SeLoger does not), which is why both are
+ * run through every case.
+ */
+const PORTALS = [
+  {
+    name: 'immowelt',
+    provider: immowelt,
+    host: 'immowelt.de',
+    recorded: fixture('immowelt_serp.html'),
+    searchUrl:
+      'https://www.immowelt.de/classified-search?distributionTypes=Rent&estateTypes=Apartment&locations=AD08DE6345&order=DateDesc&page=2',
+    stateKey: 'classified-serp-init-data',
+    pack: (props) => LZString.compressToBase64(JSON.stringify({ pageProps: props })),
+  },
+  {
+    name: 'seloger',
+    provider: seloger,
+    host: 'seloger.com',
+    recorded: fixture('seloger_serp.html'),
+    searchUrl:
+      'https://www.seloger.com/classified-search?distributionTypes=Rent&estateTypes=Apartment&locations=AD08FR31096&order=DateDesc&page=2',
+    stateKey: 'classified-serp-data',
+    pack: (props) => props,
+  },
+];
+
+/**
+ * A result page carrying the given search props, packed the way the portal packs them.
+ *
+ * @param {(typeof PORTALS)[number]} portal
+ * @param {object} props
+ * @returns {string}
+ */
+function resultPage(portal, props) {
+  const state = { data: { [portal.stateKey]: portal.pack(props) } };
+  return `<script id="__UFRN_FETCHER__">window["__UFRN_FETCHER__"]=JSON.parse(${JSON.stringify(
+    JSON.stringify(state),
+  )});</script>`;
+}
+
+describe.each(PORTALS)('#$name search', (portal) => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
   it('reads the listings off the result page and leaves the BFF alone', async () => {
-    fetchResultPageHtml.mockResolvedValue(RECORDED);
-    const { config } = buildClassifiedProvider('immowelt', { readsResultPage: true });
+    fetchResultPageHtml.mockResolvedValue(portal.recorded);
 
-    const classifieds = await config.getListings(SEARCH_URL, BROWSER);
+    const classifieds = await portal.provider.config.getListings(portal.searchUrl, BROWSER);
 
     expect(classifieds).toHaveLength(30);
     expect(fetchResultPageHtml).toHaveBeenCalledWith(
       BROWSER,
-      SEARCH_URL,
-      expect.objectContaining({ host: 'immowelt.de' }),
+      portal.searchUrl,
+      expect.objectContaining({ host: portal.host }),
     );
     expect(searchClassifieds).not.toHaveBeenCalled();
   });
@@ -54,35 +94,45 @@ describe('#immowelt platform provider search', () => {
   // skip cards 31 to 100.
   it('asks the BFF for the same page of 30 when the result page carries nothing readable', async () => {
     fetchResultPageHtml.mockResolvedValue(null);
-    const { config } = buildClassifiedProvider('immowelt', { readsResultPage: true });
 
-    expect(await config.getListings(SEARCH_URL, BROWSER)).toEqual([{ id: 'from-bff' }]);
+    expect(await portal.provider.config.getListings(portal.searchUrl, BROWSER)).toEqual([{ id: 'from-bff' }]);
 
-    const [, request] = searchClassifieds.mock.calls[0];
+    const [, request, site] = searchClassifieds.mock.calls[0];
     expect(request.paging).toEqual({ page: 2, size: 30, order: 'DateDesc' });
-    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('asking the search api instead'));
+    expect(site.host).toBe(portal.host);
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining(`${portal.host} result page carried no listings Fredy can read; asking the search api`),
+    );
+  });
+
+  it('falls back to the BFF for a search the platform says failed', async () => {
+    fetchResultPageHtml.mockResolvedValue(resultPage(portal, { apiError: true, classifieds: [], classifiedsData: {} }));
+
+    expect(await portal.provider.config.getListings(portal.searchUrl, BROWSER)).toEqual([{ id: 'from-bff' }]);
   });
 
   // A search without hits is an answer, not a failure: asking the BFF would only collect a 403.
   it('keeps a result page without hits as an empty search, without asking the BFF', async () => {
-    const packed = LZString.compressToBase64(JSON.stringify({ pageProps: { classifieds: [], classifiedsData: {} } }));
-    fetchResultPageHtml.mockResolvedValue(
-      `<script id="__UFRN_FETCHER__">window["__UFRN_FETCHER__"]=JSON.parse(${JSON.stringify(
-        JSON.stringify({ data: { 'classified-serp-init-data': packed } }),
-      )});</script>`,
-    );
-    const { config } = buildClassifiedProvider('immowelt', { readsResultPage: true });
+    fetchResultPageHtml.mockResolvedValue(resultPage(portal, { classifieds: [], classifiedsData: {} }));
 
-    expect(await config.getListings(SEARCH_URL, BROWSER)).toEqual([]);
+    expect(await portal.provider.config.getListings(portal.searchUrl, BROWSER)).toEqual([]);
     expect(searchClassifieds).not.toHaveBeenCalled();
   });
+});
 
-  it('asks only the BFF, a page of 100, for a provider that does not read the result page', async () => {
-    const { config } = buildClassifiedProvider('immowelt');
+describe('#seloger search refusals', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
 
-    expect(await config.getListings(SEARCH_URL, BROWSER)).toEqual([{ id: 'from-bff' }]);
+  // A landing page is refused before anything is navigated to: its search sits in the path, and the
+  // page would only be another scored navigation for a search Fredy cannot read anyway.
+  it('refuses a landing page without opening it', async () => {
+    await expect(
+      seloger.config.getListings('https://www.seloger.com/recherche/location/appartement/france/ad02fr1', BROWSER),
+    ).rejects.toThrow(/landing pages/);
 
     expect(fetchResultPageHtml).not.toHaveBeenCalled();
-    expect(searchClassifieds.mock.calls[0][1].paging.size).toBe(100);
+    expect(searchClassifieds).not.toHaveBeenCalled();
   });
 });

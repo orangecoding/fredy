@@ -611,7 +611,10 @@ function trimExpose(detailHtml, exposeUrl) {
 
 /**
  * A result page cut down to the script tag its listings are embedded in. The live page is ~850 KB
- * of micro-frontend bootstrap around a ~100 KB tag.
+ * (immowelt) to ~1.2 MB (SeLoger) of micro-frontend bootstrap around a tag of ~100 KB (immowelt,
+ * compressed) or ~320 KB (SeLoger, plain). The tag is kept verbatim, SeLoger's too: unlike its list
+ * and exposé recordings it is not cut down to {@link LIST_FIXTURE_ADS}, since a re-packed tag would
+ * no longer be what the portal serves.
  *
  * @param {string} html the result page source
  * @param {string} searchUrl the url it was loaded from, for the fixture's header comment
@@ -624,11 +627,11 @@ export function trimResultPage(html, searchUrl) {
 
   return `<!doctype html>
 <!--
-  Trimmed capture of ${searchUrl}: the \`${SEARCH_RESULTS_MARKER}\` tag immowelt's search reads its
+  Trimmed capture of ${searchUrl}: the \`${SEARCH_RESULTS_MARKER}\` tag the search reads its
   listings out of, verbatim, so a change on the portal's side breaks the offline test the way it
   breaks production.
 -->
-<html lang="de">
+<html lang="${siteOf(searchUrl)?.language ?? 'de'}">
   <head>
     ${html.slice(open, close + '</script>'.length)}
   </head>
@@ -655,12 +658,12 @@ export function pickExposeLink(links, provider) {
 /**
  * Immowelt and SeLoger serve both their result list and their exposé from behind DataDome, so
  * nothing here can be fetched with a plain `fetch` - the providers' shared transport, which runs
- * inside the browser page, is used instead. The fixtures mirror exactly what it returns: the
- * `/classifiedList` payload and one exposé's markup, plus - for immowelt, whose suite pins the
- * server-state path - that exposé's embedded server state on its own, and the result page its search
- * reads (see {@link trimResultPage}). SeLoger's are recorded trimmed already (see
- * {@link LIST_FIXTURE_ADS} and {@link trimExpose}); immowelt's are trimmed by hand, and a download
- * replaces them with the full capture.
+ * inside the browser page, is used instead. The fixtures mirror exactly what it returns: the result
+ * page the search reads (see {@link trimResultPage}), the cards the search hands back, which the
+ * offline BFF fallback serves, and one exposé's markup, plus - for immowelt, whose suite pins the
+ * server-state path - that exposé's embedded server state on its own. SeLoger's cards and exposé are
+ * recorded trimmed already (see {@link LIST_FIXTURE_ADS} and {@link trimExpose}); immowelt's are
+ * trimmed by hand, and a download replaces them with the full capture.
  *
  * @param {'immowelt'|'seloger'} name the provider, which is also the fixtures' prefix
  * @param {import('../../lib/types/providerConfig.js').ProviderConfig} runConfig the initialized provider config
@@ -676,15 +679,13 @@ async function downloadClassifiedFixtures(name, runConfig, launchBrowser, closeB
   const browser = await launchBrowser(runConfig.url, {});
 
   try {
-    if (name === 'immowelt') {
-      const resultPage = await fetchResultPageHtml(browser, runConfig.url, siteOf(runConfig.url));
-      const trimmed = resultPage == null ? null : trimResultPage(resultPage, runConfig.url);
-      if (trimmed == null) {
-        console.warn('  Result page carried no listings - skipping result page fixture');
-      } else {
-        await writeFile(path.join(FIXTURES_DIR, 'immowelt_serp.html'), trimmed, 'utf-8');
-        console.log('  Saved immowelt_serp.html');
-      }
+    const resultPage = await fetchResultPageHtml(browser, runConfig.url, siteOf(runConfig.url));
+    const trimmedResultPage = resultPage == null ? null : trimResultPage(resultPage, runConfig.url);
+    if (trimmedResultPage == null) {
+      console.warn('  Result page carried no listings - skipping result page fixture');
+    } else {
+      await writeFile(path.join(FIXTURES_DIR, `${name}_serp.html`), trimmedResultPage, 'utf-8');
+      console.log(`  Saved ${name}_serp.html`);
     }
 
     const classifieds = await runConfig.getListings(runConfig.url, browser);

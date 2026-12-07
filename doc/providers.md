@@ -170,8 +170,9 @@ the advert page, which is behind the same wall.
 ## SeLoger
 
 SeLoger runs on the same platform as Immowelt - both belong to the AVIV group - so it is read the
-same way, through the search endpoint its own result page uses, from inside a browser session. Paste
-the address of a result page, which reads
+same way: Fredy opens the result page in a browser session and reads the 30 listings it carries,
+and asks the search endpoint behind it only when the page carries none it can read. Paste the
+address of a result page, which reads
 `https://www.seloger.com/classified-search?distributionTypes=...&locations=AD08FR...`. SeLoger's
 landing pages (`/recherche/location/appartement/...`), which spell their search in the path, are
 refused with a message saying so: run the search from SeLoger's search form instead.
