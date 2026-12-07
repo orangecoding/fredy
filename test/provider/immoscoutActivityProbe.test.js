@@ -4,6 +4,7 @@
  */
 
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { PROBE_RATE_LIMITED } from '../../lib/services/listings/activeProbeBackoff.js';
 
 const root = (await import('node:path')).resolve('.');
 const utilsPath = root + '/lib/utils.js';
@@ -97,11 +98,13 @@ describe('#immoscout activityProbe()', () => {
   });
 
   describe('rate limiting', () => {
-    it('never reads a 429 as "this listing is gone"', async () => {
+    it('reports a 429 that outlasts the retries as a rate limit, never as "this listing is gone"', async () => {
       const activityProbe = await loadProbe();
       fetchMock.mockResolvedValue(response(429));
 
-      await expect(activityProbe(LINK)).resolves.toBe(-1);
+      // The checker stops asking the mobile API for the rest of the run on this answer, and does
+      // not count it towards the failure limit.
+      await expect(activityProbe(LINK)).resolves.toBe(PROBE_RATE_LIMITED);
       expect(fetchMock).toHaveBeenCalledTimes(3);
     });
 

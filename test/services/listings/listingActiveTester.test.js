@@ -4,6 +4,7 @@
  */
 
 import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { PROBE_RATE_LIMITED } from '../../../lib/services/listings/activeProbeBackoff.js';
 
 const root = (await import('node:path')).resolve('.');
 const utilsPath = root + '/lib/utils.js';
@@ -89,14 +90,24 @@ describe('services/listings/listingActiveTester', () => {
   });
 
   describe('rate limiting', () => {
-    it('never reads a 429 as "this listing is gone"', async () => {
+    it('reports a 429 that outlasts the retries as a rate limit, never as "this listing is gone"', async () => {
       const checkIfListingIsActive = await loadTester();
       fetchMock.mockResolvedValue(response(429));
 
-      // This is the one that mattered: 429 used to fall into the catch-all branch and return 0,
-      // which deactivates a listing that is very much still online.
-      await expect(checkIfListingIsActive(LINK)).resolves.toBe(-1);
+      // 429 used to fall into the catch-all branch and return 0, which deactivates a listing that
+      // is very much still online. Then it was -1, which got there too, only ten runs later.
+      await expect(checkIfListingIsActive(LINK)).resolves.toBe(PROBE_RATE_LIMITED);
       expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+
+    it('reports a plain failure when the last attempt was not rate-limited', async () => {
+      const checkIfListingIsActive = await loadTester();
+      fetchMock
+        .mockResolvedValueOnce(response(429))
+        .mockResolvedValueOnce(response(429))
+        .mockResolvedValueOnce(response(503));
+
+      await expect(checkIfListingIsActive(LINK)).resolves.toBe(-1);
     });
 
     it('waits as long as the portal asked before trying again', async () => {

@@ -4,6 +4,7 @@
  */
 
 import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { PROBE_RATE_LIMITED } from '../../../lib/services/listings/activeProbeBackoff.js';
 
 const root = (await import('node:path')).resolve('.');
 const storagePath = root + '/lib/services/storage/listingsStorage.js';
@@ -219,6 +220,48 @@ describe('services/listings/listingActiveService', () => {
       // Three probes means two gaps. Compared against a margin, not the exact figure, because the
       // assertion is "the run is paced", not "timers are precise".
       expect(Date.now() - startedAt).toBeGreaterThanOrEqual(150);
+    });
+  });
+
+  /**
+   * A 429 says "slow down", nothing about the listing. Counted as a failed probe it walked live
+   * listings into the failure limit, and probing on after it is what kept the rate limit going.
+   */
+  describe('when a portal rate-limits the check', () => {
+    const listingAt = (id, host) => ({ id, link: `https://${host}/expose/${id}`, provider: 'immowelt' });
+
+    it('neither counts the probe as a failure nor records the listing as checked', async () => {
+      state.due = [listingAt('limited', 'www.immobilienscout24.de')];
+      const runActiveChecker = await loadService(() => PROBE_RATE_LIMITED);
+
+      await runActiveChecker({ hostGapMs: 0 });
+
+      expect(state.failuresRecorded).toEqual([]);
+      expect(state.marked).toEqual([]);
+      expect(state.deactivated).toEqual([]);
+    });
+
+    it('asks that portal nothing more for the rest of the run, while the others carry on', async () => {
+      state.due = [
+        listingAt('is24-1', 'www.immobilienscout24.de'),
+        listingAt('is24-2', 'www.immobilienscout24.de'),
+        listingAt('other-1', 'www.example.com'),
+        listingAt('is24-3', 'www.immobilienscout24.de'),
+        listingAt('other-2', 'www.example.com'),
+        listingAt('is24-4', 'www.immobilienscout24.de'),
+      ];
+      const probed = [];
+      const runActiveChecker = await loadService((link) => {
+        probed.push(link);
+        return link.includes('immobilienscout24') ? PROBE_RATE_LIMITED : 1;
+      });
+
+      await runActiveChecker({ hostGapMs: 0 });
+
+      expect(probed.filter((link) => link.includes('immobilienscout24'))).toHaveLength(1);
+      expect(state.marked.sort()).toEqual(['other-1', 'other-2']);
+      expect(state.failuresRecorded).toEqual([]);
+      expect(state.deactivated).toEqual([]);
     });
   });
 
