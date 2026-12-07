@@ -48,6 +48,11 @@ function pretendPlatform(platform) {
   Object.defineProperty(process, 'platform', { value: platform, configurable: true });
 }
 
+/** @param {string} arch the value `process.arch` should report */
+function pretendArch(arch) {
+  Object.defineProperty(process, 'arch', { value: arch, configurable: true });
+}
+
 /**
  * A Clearcote server test double, as `serve()` hands it back.
  *
@@ -59,8 +64,11 @@ function createServer() {
 
 describe('launchBrowser', () => {
   const originalPlatform = process.platform;
+  const originalArch = process.arch;
 
   beforeEach(() => {
+    // The persona depends on the CPU, so the tests must not depend on the machine they run on.
+    pretendArch('x64');
     serveMock.mockReset();
     serveMock.mockImplementation(async () => createServer());
     connectMock.mockReset();
@@ -69,6 +77,7 @@ describe('launchBrowser', () => {
 
   afterEach(() => {
     pretendPlatform(originalPlatform);
+    pretendArch(originalArch);
   });
 
   it('serves Clearcote and connects Puppeteer to its endpoint', async () => {
@@ -184,6 +193,27 @@ describe('launchBrowser', () => {
 
     expect(serveMock.mock.calls[0][0].platform).toBe('linux');
     expect(serveMock.mock.calls[1][0].platform).toBeUndefined();
+  });
+
+  it('presents a Linux arm64 host as it is, since its Linux persona would claim an x86 CPU', async () => {
+    pretendPlatform('linux');
+    pretendArch('arm64');
+
+    await launchBrowser('https://www.immowelt.de/', {});
+
+    const options = serveMock.mock.calls[0][0];
+    expect(options.fingerprint).toBe('off');
+    expect(options.platform).toBeUndefined();
+    expect(options).toMatchObject({ timezone: 'Europe/Berlin', acceptLanguage: expect.stringMatching(/^de-DE/) });
+  });
+
+  it('keeps the seeded persona on an Apple Silicon Mac, whose build reports its CPU honestly', async () => {
+    pretendPlatform('darwin');
+    pretendArch('arm64');
+
+    await launchBrowser('https://www.immowelt.de/', {});
+
+    expect(serveMock.mock.calls[0][0].fingerprint).not.toBe('off');
   });
 
   it('stops the server when Puppeteer cannot connect to it', async () => {

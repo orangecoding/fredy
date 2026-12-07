@@ -393,9 +393,11 @@ It needs no account or key, and the binary downloads by itself on the first star
 ships it). Clearcote has no build for Intel Macs, so Fredy does not start there outside Docker: run
 the Docker image instead.
 
-On Linux arm64 the browser still presents itself as an x86 machine, and some low-level details of an
-ARM CPU give that away. Portals behind DataDome (immowelt, SeLoger) can therefore block it on arm64
-where amd64 gets through ([#552](https://github.com/orangecoding/fredy/issues/552)).
+On Linux arm64 the browser presents the machine as it is, without a disguise. Clearcote's Linux
+disguise is an x86 machine, and the ARM CPU gives that away to portals behind DataDome (immowelt,
+SeLoger), which then block it ([#552](https://github.com/orangecoding/fredy/issues/552)). Without a
+disguise every run of an arm64 installation looks like the same device, where amd64 presents a new
+one on every launch.
 
 On a **server / VPS the requests usually originate from a datacenter IP**, and providers behind
 anti-bot systems (e.g. AWS CloudFront/WAF) block those based on **IP reputation alone**, no matter
@@ -441,8 +443,8 @@ the less you look like a bot.
 
 ### Remote browser (CDP)
 
-If Fredy runs on Linux arm64 (or any host where you want to offload the browser), you can point it
-at an external CDP browser such as Clearcote on an amd64 host under Administration → Execution →
+If you want to offload the browser to another machine, you can point Fredy at an external CDP
+browser such as Clearcote on an amd64 host under Administration → Execution →
 Remote browser URL (CDP). Supported formats:
 
 ```
@@ -456,8 +458,8 @@ needed). If the remote browser is unreachable or times out, Fredy logs a redacte
 back to local Clearcote. Authenticated SOCKS5 proxies do not work on the remote path (use an HTTP
 proxy or a SOCKS5 proxy without credentials).
 
-Local Clearcote starts a fresh browser with a random fingerprint seed, `de-DE` locale and
-`Europe/Berlin` timezone on every launch. On the remote CDP path Fredy connects to an already
+Local Clearcote starts a fresh browser with `de-DE` locale and `Europe/Berlin` timezone on every
+launch, and except on Linux arm64 with a random fingerprint seed. On the remote CDP path Fredy connects to an already
 running browser and opens an isolated `BrowserContext` per run. Each context keeps its own cookies
 and site storage, while the fingerprint and process settings come from the remote browser itself, so
 all jobs, the alive checker and the price tracker look like one device to DataDome. Start the remote
