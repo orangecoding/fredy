@@ -5,21 +5,13 @@
 
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 
-// Mock both engines' launchers so no real Chromium binary is needed and we can
-// assert which options get forwarded to them.
-const { launchMock, serveMock, connectMock, usesClearcoteMock, downloadMock, engineSupportsSwitchMock } = vi.hoisted(
-  () => ({
-    launchMock: vi.fn(),
-    serveMock: vi.fn(),
-    connectMock: vi.fn(),
-    usesClearcoteMock: vi.fn(() => false),
-    downloadMock: vi.fn(async () => '/cache/clearcote/chrome'),
-    engineSupportsSwitchMock: vi.fn(() => true),
-  }),
-);
-
-vi.mock('cloakbrowser/puppeteer', () => ({
-  launch: launchMock,
+// Mock Clearcote's server and Puppeteer's connect so no real Chromium binary is needed and we can
+// assert which options get forwarded.
+const { serveMock, connectMock, downloadMock, engineSupportsSwitchMock } = vi.hoisted(() => ({
+  serveMock: vi.fn(),
+  connectMock: vi.fn(),
+  downloadMock: vi.fn(async () => '/cache/clearcote/chrome'),
+  engineSupportsSwitchMock: vi.fn(() => true),
 }));
 
 // The real toProxySpec: how it reads credentials out of the URL is part of what is under test.
@@ -32,11 +24,6 @@ vi.mock('clearcote', async (importOriginal) => ({
 
 vi.mock('puppeteer-core', () => ({
   default: { connect: connectMock },
-}));
-
-vi.mock('../../../lib/services/extractor/browserEngine.js', () => ({
-  usesClearcote: usesClearcoteMock,
-  browserEngineName: () => (usesClearcoteMock() ? 'Clearcote' : 'CloakBrowser'),
 }));
 
 const { launchBrowser, closeBrowser } = await import('../../../lib/services/extractor/puppeteerExtractor.js');
@@ -55,101 +42,10 @@ function createServer() {
   return { cdpUrl: 'http://127.0.0.1:9333', close: vi.fn(async () => {}) };
 }
 
-/**
- * Builds a browser test double around a fake Chromium child process.
- *
- * @param {object} [options]
- * @param {boolean} [options.closeFails] let `close()` reject, as it does once the CDP connection died
- * @param {boolean} [options.alive] whether the child process is still running when `close()` returned
- * @returns {{browser: object, childProcess: object, close: import('vitest').Mock}}
- */
-function createBrowser({ closeFails = false, alive = true } = {}) {
-  const childProcess = {
-    pid: 4711,
-    exitCode: alive ? null : 0,
-    signalCode: null,
-    kill: vi.fn(() => true),
-  };
-  const close = vi.fn(async () => {
-    if (closeFails) throw new Error('Connection closed');
-  });
-  return { browser: { close, process: () => childProcess }, childProcess, close };
-}
-
-describe('launchBrowser proxy forwarding', () => {
-  beforeEach(() => {
-    usesClearcoteMock.mockReturnValue(false);
-    launchMock.mockReset();
-    launchMock.mockResolvedValue({ close: async () => {} });
-  });
-
-  it('forwards proxyUrl to CloakBrowser as the proxy option', async () => {
-    await launchBrowser('https://www.immowelt.de/', { proxyUrl: 'http://user:pass@host:8080' });
-
-    expect(launchMock).toHaveBeenCalledTimes(1);
-    expect(launchMock.mock.calls[0][0]).toMatchObject({ proxy: 'http://user:pass@host:8080' });
-  });
-
-  it('does not set a proxy when no proxyUrl is given', async () => {
-    await launchBrowser('https://www.immowelt.de/', {});
-
-    expect(launchMock).toHaveBeenCalledTimes(1);
-    expect(launchMock.mock.calls[0][0].proxy).toBeUndefined();
-  });
-});
-
-describe('launchBrowser fingerprint platform', () => {
+describe('launchBrowser', () => {
   const originalPlatform = process.platform;
 
   beforeEach(() => {
-    usesClearcoteMock.mockReturnValue(false);
-    launchMock.mockReset();
-    launchMock.mockResolvedValue({ close: async () => {} });
-  });
-
-  afterEach(() => {
-    pretendPlatform(originalPlatform);
-  });
-
-  it('poses as Linux on a Linux host instead of the Windows default', async () => {
-    pretendPlatform('linux');
-
-    await launchBrowser('https://www.immowelt.de/', {});
-
-    expect(launchMock.mock.calls[0][0].args).toContain('--fingerprint-platform=linux');
-  });
-
-  it("leaves CloakBrowser's own platform choice alone elsewhere", async () => {
-    pretendPlatform('darwin');
-
-    await launchBrowser('https://www.immowelt.de/', {});
-
-    expect(launchMock.mock.calls[0][0].args.some((arg) => arg.startsWith('--fingerprint-platform'))).toBe(false);
-  });
-});
-
-describe('launchBrowser window size on CloakBrowser', () => {
-  beforeEach(() => {
-    usesClearcoteMock.mockReturnValue(false);
-    launchMock.mockReset();
-    launchMock.mockResolvedValue({ close: async () => {} });
-  });
-
-  it("lets pages take the window's size instead of the viewport CloakBrowser would emulate", async () => {
-    await launchBrowser('https://www.immowelt.de/', {});
-
-    const options = launchMock.mock.calls[0][0];
-    expect(options.args.some((arg) => arg.startsWith('--window-size='))).toBe(true);
-    expect(options.launchOptions).toEqual({ defaultViewport: null });
-  });
-});
-
-describe('launchBrowser on Clearcote', () => {
-  const originalPlatform = process.platform;
-
-  beforeEach(() => {
-    usesClearcoteMock.mockReturnValue(true);
-    launchMock.mockReset();
     serveMock.mockReset();
     serveMock.mockImplementation(async () => createServer());
     connectMock.mockReset();
@@ -160,10 +56,9 @@ describe('launchBrowser on Clearcote', () => {
     pretendPlatform(originalPlatform);
   });
 
-  it('serves Clearcote and connects Puppeteer to its endpoint instead of launching CloakBrowser', async () => {
+  it('serves Clearcote and connects Puppeteer to its endpoint', async () => {
     const browser = await launchBrowser('https://www.immowelt.de/', {});
 
-    expect(launchMock).not.toHaveBeenCalled();
     expect(serveMock).toHaveBeenCalledTimes(1);
     expect(connectMock).toHaveBeenCalledWith({ browserURL: 'http://127.0.0.1:9333', defaultViewport: null });
     expect(browser).toBe(await connectMock.mock.results[0].value);
@@ -286,9 +181,8 @@ describe('launchBrowser on Clearcote', () => {
   });
 });
 
-describe('closeBrowser on Clearcote', () => {
+describe('closeBrowser', () => {
   beforeEach(() => {
-    usesClearcoteMock.mockReturnValue(true);
     serveMock.mockReset();
     connectMock.mockReset();
   });
@@ -332,65 +226,8 @@ describe('closeBrowser on Clearcote', () => {
 
     expect(server.close).toHaveBeenCalledTimes(1);
   });
-});
-
-describe('closeBrowser', () => {
-  /** @type {import('vitest').MockInstance} */
-  let killSpy;
-
-  beforeEach(() => {
-    killSpy = vi.spyOn(process, 'kill').mockImplementation(() => true);
-  });
-
-  afterEach(() => {
-    killSpy.mockRestore();
-  });
 
   it('does nothing when there is no browser', async () => {
     await expect(closeBrowser(null)).resolves.toBeUndefined();
-    expect(killSpy).not.toHaveBeenCalled();
-  });
-
-  it('closes the browser and does not signal a process that already exited', async () => {
-    const { browser, childProcess, close } = createBrowser({ alive: false });
-
-    await closeBrowser(browser);
-
-    expect(close).toHaveBeenCalledTimes(1);
-    expect(killSpy).not.toHaveBeenCalled();
-    expect(childProcess.kill).not.toHaveBeenCalled();
-  });
-
-  it('kills the process group when close() rejected and Chromium is still running', async () => {
-    const { browser, childProcess } = createBrowser({ closeFails: true });
-
-    await closeBrowser(browser);
-
-    // negative pid = the detached process group, so the helper processes go down with the browser
-    expect(killSpy).toHaveBeenCalledWith(-4711, 'SIGKILL');
-    expect(childProcess.kill).not.toHaveBeenCalled();
-  });
-
-  it('falls back to killing the single process when there is no process group', async () => {
-    const { browser, childProcess } = createBrowser({ closeFails: true });
-    killSpy.mockImplementation(() => {
-      throw new Error('ESRCH');
-    });
-
-    await closeBrowser(browser);
-
-    expect(childProcess.kill).toHaveBeenCalledWith('SIGKILL');
-  });
-
-  it('swallows a kill that fails because the process is already gone', async () => {
-    const { browser, childProcess } = createBrowser({ closeFails: true });
-    killSpy.mockImplementation(() => {
-      throw new Error('ESRCH');
-    });
-    childProcess.kill.mockImplementation(() => {
-      throw new Error('ESRCH');
-    });
-
-    await expect(closeBrowser(browser)).resolves.toBeUndefined();
   });
 });

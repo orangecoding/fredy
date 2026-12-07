@@ -6,7 +6,7 @@
 import { expect, vi } from 'vitest';
 // Import utils.js before puppeteerExtractor so its offline vi.mock (which stubs
 // launchBrowser) is registered first; otherwise offline runs launch a real
-// browser and fail when the CloakBrowser binary isn't cached (e.g. in CI).
+// browser and fail when the Clearcote binary isn't cached (e.g. in CI).
 import { mockFredy, providerConfig } from '../utils.js';
 import * as similarityCache from '../../lib/services/similarity-check/similarityCache.js';
 import { closeBrowser, launchBrowser } from '../../lib/services/extractor/puppeteerExtractor.js';

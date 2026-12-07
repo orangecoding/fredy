@@ -4,6 +4,7 @@
  */
 
 import fs from 'fs';
+import { download as downloadClearcote } from 'clearcote';
 import { checkIfConfigIsAccessible, getProviders, refreshConfig } from './lib/utils.js';
 import * as similarityCache from './lib/services/similarity-check/similarityCache.js';
 import { runMigrations } from './lib/services/storage/migrations/migrate.js';
@@ -16,8 +17,6 @@ import { initGeocodingCron } from './lib/services/crons/geocoding-cron.js';
 import { getSettings } from './lib/services/storage/settingsStorage.js';
 import SqliteConnection, { computeDbPath } from './lib/services/storage/SqliteConnection.js';
 import { initJobExecutionService } from './lib/services/jobs/jobExecutionService.js';
-import { ensureValidBinary } from './lib/services/ensureValidBinary.js';
-import { browserEngineName } from './lib/services/extractor/browserEngine.js';
 import { removeObsoleteProviders } from './lib/services/providers/providerCleanup.js';
 import { seedDemo, warnOnDefaultAdminPassword } from './lib/services/demo/demoService.js';
 import { initDemoCleanupCron } from './lib/services/crons/demo-cleanup-cron.js';
@@ -29,13 +28,14 @@ import { initTravelTimeCron } from './lib/services/crons/travel-time-cron.js';
 import { initConnectivityCron } from './lib/services/crons/connectivity-cron.js';
 import { initTourCleanupCron } from './lib/services/crons/tour-cleanup-cron.js';
 
-// Ensure the stealth Chromium binary (Clearcote, or CloakBrowser where Clearcote has no build) is
-// present and complete before jobs run.  ensureValidBinary() also detects and auto-heals partial
-// extractions (e.g. a newer version that was downloaded but only the chrome executable was
-// written) so Chrome never crashes with "Invalid file descriptor to ICU data".
-logger.info(`Checking ${browserEngineName()} binary...`);
-await ensureValidBinary();
-logger.info(`${browserEngineName()} binary ready.`);
+// Ensure the stealth Chromium binary (Clearcote's open build) is present and complete before jobs
+// run. download() checks the archive against the SHA-256 pinned in the SDK and the extracted tree
+// against the file sizes it recorded at install time, and fetches it again when something is missing
+// or damaged. On an Intel Mac, for which Clearcote publishes no build, it throws: Fredy has no
+// browser to run there, and the Docker image is the way to go.
+logger.info('Checking Clearcote binary...');
+await downloadClearcote();
+logger.info('Clearcote binary ready.');
 
 // Configuration comes first, because everything below reads it - SqliteConnection.init() in
 // particular resolves the database directory from `sqlitepath`.
