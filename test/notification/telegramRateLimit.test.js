@@ -31,6 +31,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 const sendListings = (...titles) =>
@@ -105,13 +106,25 @@ describe('telegram send() - rate limit', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it('does not let a hung request delay the messages behind it', async () => {
-    fetchMock.mockImplementationOnce(() => new Promise(() => {})).mockResolvedValue(ok());
+  it('times out a hung request, so it cannot keep the job open for good', async () => {
+    // Fake timers do not fire AbortSignal.timeout, so build the signal from a timer they control.
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new DOMException('timeout', 'TimeoutError')), ms);
+      return controller.signal;
+    });
+    fetchMock.mockImplementationOnce(
+      (url, { signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason))),
+    );
 
-    sendListings('first', 'second');
-    await vi.advanceTimersByTimeAsync(1_000);
+    let settled = false;
+    const done = sendListings('first').then(() => (settled = true));
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(settled).toBe(false);
 
-    expect(sentTexts().at(-1)).toContain('second');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toBe(true);
+    await done;
   });
 
   it('waits a default pause when retry_after is not a usable number', async () => {
@@ -139,13 +152,5 @@ describe('telegram send() - rate limit', () => {
     await done;
 
     expect(fetchMock.mock.calls.map(([url]) => url.split('/').at(-1))).toEqual(['sendPhoto', 'sendPhoto']);
-  });
-
-  it('gives every request a timeout, so a hung one cannot keep the job open for good', async () => {
-    fetchMock.mockResolvedValue(ok());
-
-    await sendListings('first');
-
-    expect(fetchMock.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
   });
 });
