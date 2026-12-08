@@ -1,6 +1,6 @@
 <p align="center">
 
-<a href="https://fredy.orange-coding.net/">
+<a href="https://fredy.living/">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://github.com/orangecoding/fredy/blob/master/doc/logo_white.png" width="400">
   <source media="(prefers-color-scheme: light)" srcset="https://github.com/orangecoding/fredy/blob/master/doc/logo.png" width="400">
@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://fredy.orange-coding.net/" target="_blank">Website</a>&nbsp;&nbsp;|&nbsp;&nbsp;
-  <a href="https://fredy-demo.orange-coding.net/" target="_blank">Demo</a>&nbsp;&nbsp;|&nbsp;&nbsp;
+  <a href="https://fredy.living/" target="_blank">Website</a>&nbsp;&nbsp;|&nbsp;&nbsp;
+  <a href="https://demo.fredy.living/" target="_blank">Demo</a>&nbsp;&nbsp;|&nbsp;&nbsp;
   <a href="#-quick-start">Quick Start</a>&nbsp;&nbsp;|&nbsp;&nbsp;
   <a href="#-going-deeper">Docs</a>
 </p>
@@ -398,7 +398,7 @@ Because of these conditions Fredy is **source-available, not OSI open source**. 
   bugs, attach a [debug bundle](doc/debugging.md).
 - **An Immoscout search URL Fredy cannot map**: open an issue with the URL, it is usually a one line
   fix.
-- **Try before you install**: the [live demo](https://fredy-demo.orange-coding.net/).
+- **Try before you install**: the [live demo](https://demo.fredy.living/).
 
 ------------------------------------------------------------------------
 
