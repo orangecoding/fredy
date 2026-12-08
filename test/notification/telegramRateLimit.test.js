@@ -127,6 +127,26 @@ describe('telegram send() - rate limit', () => {
     await done;
   });
 
+  it('keeps the pause of a slow request for messages sent while it was open', async () => {
+    const slowTooMany = () => new Promise((resolve) => setTimeout(() => resolve(tooMany(10)), 5_000));
+    fetchMock.mockImplementationOnce(slowTooMany).mockResolvedValue(ok());
+
+    const first = sendListings('first');
+    // Long enough after the first request for an idle chat to be cleaned up.
+    await vi.advanceTimersByTimeAsync(4_000);
+    const second = sendListings('second');
+    await vi.advanceTimersByTimeAsync(2_000);
+    // The first request came back with a 429 at 5 s, so the chat is quiet until 15 s.
+    const third = sendListings('third');
+    await vi.advanceTimersByTimeAsync(8_999);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    await vi.advanceTimersByTimeAsync(3_001);
+    await Promise.all([first, second, third]);
+    expect(sentTexts().filter((text) => text.includes('third'))).toHaveLength(1);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
   it('waits a default pause when retry_after is not a usable number', async () => {
     fetchMock.mockResolvedValueOnce(tooMany(0)).mockResolvedValue(ok());
 
