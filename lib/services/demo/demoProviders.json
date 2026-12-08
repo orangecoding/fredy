@@ -1,7 +1,7 @@
 {
   "einsAImmobilien": "https://www.1a-immobilienmarkt.de/suchen/duesseldorf/wohnung-mieten.html?search=yes&data_hash=7e07b47530b7935615e215d24028925b&sort_type=newest",
   "engelVoelkers": "https://www.engelvoelkers.com/de/de/propertysearch?businessArea[]=residential&currency=EUR&hasSessionBounds=true&mapMode=place_mode&measurementSystem=metric&page=1&placeIds[]=ChIJ63d1dXzJuEcRsLMS7r1ZC2E&placeName=D%C3%BCsseldorf%2C%20Deutschland&propertyMarketingType[]=rent&searchMode=classic&searchRadius=0&sortingOptions[]=PUBLISHED_AT_DESC",
-  "immobilienDe": "https://www.immobilien.de/Wohnen/Suchergebnisse-51797.html?search._digest=true&search._filter=wohnen&search.flaeche_von=50&search.objektart=wohnung&search.preis_bis=1200&search.typ=mieten&search.umkreis=15&search.wo=city%3A15619",
+  "immobilienDe": "https://www.immobilien.de/suche?kategorie=wohnen&typ=mieten&objektart=wohnung&ort=D%C3%BCsseldorf&umkreis=15&flaeche_von=50&preis_bis=1200",
   "immowelt": "https://www.immowelt.de/classified-search?distributionTypes=Rent&estateTypes=House,Apartment&locations=AD08DE2112&order=DateDesc",
   "immoscout": "https://www.immobilienscout24.de/Suche/de/nordrhein-westfalen/duesseldorf/wohnung-mieten?enteredFrom=one_step_search",
   "immoswp": "https://immo.swp.de/suchergebnisse?l=D%C3%BCsseldorf&r=0km&_multiselect_r=0km&t=apartment%3Arental%3Aliving&a=de.duesseldorf&pf=&pt=&rf=&rt=&sf=50&st=&psf=&pst=&yf=&yt=&ff=&ft=&ba=&ro=0&s=most_recently_updated_first&pa=&o=&ad=&u=",
