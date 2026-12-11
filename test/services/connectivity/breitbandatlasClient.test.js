@@ -7,6 +7,7 @@ import { vi, describe, it, expect, beforeEach } from 'vitest';
 
 const root = (await import('node:path')).resolve('.');
 const loggerPath = root + '/lib/services/logger.js';
+const { AbortError, FetchError } = await vi.importActual('node-fetch');
 
 let state;
 
@@ -25,6 +26,9 @@ async function loadClient() {
       const { pathname } = new URL(String(url));
       state.requests.push(pathname);
       const answer = state.route?.(pathname) ?? state.answers[pathname];
+      if (answer instanceof Error) {
+        throw answer;
+      }
       if (answer === undefined) {
         return { ok: false, status: 404, statusText: 'Not Found' };
       }
@@ -35,7 +39,14 @@ async function loadClient() {
     },
   }));
   vi.doMock('p-throttle', () => ({ default: () => (fn) => fn }));
-  vi.doMock(loggerPath, () => ({ default: { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} } }));
+  vi.doMock(loggerPath, () => ({
+    default: {
+      debug: () => {},
+      info: () => {},
+      warn: () => {},
+      error: (...args) => state.logged.push(args),
+    },
+  }));
   return import(root + '/lib/services/connectivity/client/breitbandatlasClient.js');
 }
 
@@ -45,14 +56,22 @@ const FIXED = `${SERVICES}/festnetz_015/FeatureServer/0/query`;
 const MOBILE = `${SERVICES}/mobilfunk_013/FeatureServer/0/query`;
 
 const fixedCell = { features: [{ attributes: { down_fn_hh_alle_1000: 100 } }] };
-const mobileCell = { features: [{ attributes: { beste_tech: '5g', verf_5g: 1 } }] };
+const mobileCell = {
+  features: [{ attributes: { beste_tech: '5g', verf_5g: 1 } }],
+};
 
 // What ArcGIS sends, inside a 200, for an edition that has been taken offline.
-const serviceGone = { error: { code: 404, message: 'Service Hosted/mobilfunk_013/MapServer not found ', details: [] } };
+const serviceGone = {
+  error: {
+    code: 404,
+    message: 'Service Hosted/mobilfunk_013/MapServer not found ',
+    details: [],
+  },
+};
 
 describe('services/connectivity/breitbandatlasClient', () => {
   beforeEach(() => {
-    state = { requests: [], answers: {}, route: null };
+    state = { requests: [], answers: {}, route: null, logged: [] };
   });
 
   // The data set moved its configuration from app/shared/config to app/config in November 2026.
@@ -60,7 +79,10 @@ describe('services/connectivity/breitbandatlasClient', () => {
   it('reads the current editions from where the Breitbandatlas publishes them', async () => {
     const client = await loadClient();
     state.answers = {
-      '/app/config/configLayerList.json': { stationaryVersion: '015', mobileVersion: '013' },
+      '/app/config/configLayerList.json': {
+        stationaryVersion: '015',
+        mobileVersion: '013',
+      },
       [`${SERVICES}/festnetz_015/FeatureServer/0/query`]: {
         features: [{ attributes: { down_fn_hh_alle_1000: 100 } }],
       },
@@ -131,5 +153,36 @@ describe('services/connectivity/breitbandatlasClient', () => {
     // Asked again later, but not once per listing: a sweep of a few hundred would otherwise log
     // the same 404 a few hundred times.
     expect(state.requests.filter((p) => p === CONFIG)).toHaveLength(1);
+  });
+
+  // A register that drops every connection logged node-fetch's error as is, once an hour on every
+  // instance: twenty lines of stack and the whole URL, the listing's coordinates included.
+  it('logs a failed request as one line with the path and the error code', async () => {
+    const client = await loadClient();
+    state.answers = {
+      [CONFIG]: { stationaryVersion: '015', mobileVersion: '013' },
+      [FIXED]: new FetchError(
+        `request to https://brgp.prod.gigabit-grundbuch.online${FIXED}?f=json&geometry=%7B%22xmin%22%3A13.4 failed, reason: Client network socket disconnected before secure TLS connection was established`,
+        'system',
+        { code: 'ECONNRESET' },
+      ),
+    };
+
+    await client.fetchGermanConnectivity(52.52, 13.4);
+
+    expect(state.logged).toEqual([[`Error during Breitbandatlas request for ${FIXED}: ECONNRESET`]]);
+  });
+
+  // The timeout carries no code, and node-fetch's "The operation was aborted." does not say why.
+  it('logs a request that hit the timeout as no answer', async () => {
+    const client = await loadClient();
+    state.answers = {
+      [CONFIG]: { stationaryVersion: '015', mobileVersion: '013' },
+      [FIXED]: new AbortError('The operation was aborted.'),
+    };
+
+    await client.fetchGermanConnectivity(52.52, 13.4);
+
+    expect(state.logged).toEqual([[`Error during Breitbandatlas request for ${FIXED}: no answer within 15s`]]);
   });
 });
