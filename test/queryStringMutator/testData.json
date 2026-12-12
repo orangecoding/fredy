@@ -43,5 +43,10 @@
     "url": "https://www.ohne-makler.net/immobilien/wohnung-mieten/berlin/berlin/?sort=price_asc",
     "shouldBecome": "https://www.ohne-makler.net/immobilien/wohnung-mieten/berlin/berlin/?sort=date_desc",
     "id": "ohneMakler"
+  },
+  {
+    "url": "https://kensington-international.com/de/en/property-search?loc=Berlin%2C+Germany&searchText=Berlin&marketingType=buy&objectType=haus&page=1&sortField=preis&sortOrder=asc",
+    "shouldBecome": "https://kensington-international.com/de/en/property-search?loc=Berlin%2C+Germany&searchText=Berlin&marketingType=buy&objectType=haus&page=1&sortField=verwaltung.techn.standVom&sortOrder=desc",
+    "id": "kensington"
   }
 ]

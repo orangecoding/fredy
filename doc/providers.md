@@ -7,7 +7,7 @@ platform into Fredy.
 > Always make sure the search results are sorted by **date**, so Fredy picks up the newest listings
 > first.
 
-## The 36 built-in providers
+## The 37 built-in providers
 
 **🇩🇪 Germany**
 
@@ -18,7 +18,8 @@ platform into Fredy.
 | Engel & Völkers | Immoscout           | Regionalimmobilien24   |
 | IMAXX           | Immowelt            | Schwarzes Brett Bremen |
 | InBerlinWohnen  | Kleinanzeigen       | Sparkasse Immobilien   |
-| McMakler        | Wg gesucht          | ZVG-Portal             |
+| KENSINGTON      | Wg gesucht          | ZVG-Portal             |
+| McMakler        |                     |                        |
 
 **🇩🇪 Germany · 🇦🇹 Austria · 🇨🇭 Switzerland** · BETTERHOMES
 **🇦🇹 Austria** · willhaben · Immoscout Österreich
@@ -129,6 +130,19 @@ The price is the court's Verkehrswert (appraised value), not an asking price; a 
 while it has not set one, which Fredy leaves empty. The portal's own detail page only answers a request that comes from the portal
 itself, so the link of a listing opens the search page (find the auction by its Aktenzeichen, which is in the description) and Fredy
 reads the detail page for the court's description, the living area and the place of the auction.
+
+## KENSINGTON
+
+The search of KENSINGTON Finest Properties at `kensington-international.com`. Paste the search URL
+from the site as usual (`/de/en/property-search?...` or the German `/de/de/suche?...`): every filter
+it carries (place and radius, buy or rent, object type, area, price) is passed on untouched. Fredy
+replaces the sort with "Newest first" (`sortField=verwaltung.techn.standVom&sortOrder=desc`) and
+reads further result pages through `page=N`.
+
+The site sits behind Cloudflare, so both the search and the exposé are read in Fredy's browser. A
+search card carries no text, so the description, the postcode and the construction year come from
+the exposé's schema.org data when provider details are enabled. The card's location is the one the
+site publishes, postcode and town; the street is never shown.
 
 ## BETTERHOMES
 

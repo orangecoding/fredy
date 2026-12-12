@@ -31,6 +31,7 @@ const EXPECTED_DETAIL_PRICE = {
   engelVoelkers: 24900000,
   imaxx: 526000,
   immobilienDe: 1092,
+  kensington: 645000,
   kleinanzeigen: 195000,
   schwarzesbrett: 700,
   sparkasse: 410000,
@@ -63,6 +64,11 @@ const CUSTOM_LIST_PRICES = {
       .filter((item) => item.vermarktungsart_miete === '1')
       .map((item) => providerModule('deutscheWohnen').config.normalize({ id: item.wrk_id, price: item.preis })?.price)
       .filter((price) => price != null);
+  },
+  kensington: () => {
+    const provider = providerModule('kensington');
+    const listings = provider.parseListings(fs.readFileSync(path.join(FIXTURES, 'kensington.html'), 'utf8')) ?? [];
+    return listings.map((entry) => provider.config.normalize(entry)?.price).filter((price) => price != null);
   },
   immobilienDe: () => {
     const provider = providerModule('immobilienDe');

@@ -66,6 +66,13 @@ const PAGES = [
     'https://www.imaxx.de/immobilien/page/3/?post_type=immomakler_object&im_order=datedesc',
   ],
   [
+    'kensington',
+    'https://kensington-international.com/de/en/property-search?searchText=Berlin&marketingType=buy&page=4',
+    'https://kensington-international.com/de/en/property-search?searchText=Berlin&marketingType=buy&page=1',
+    'https://kensington-international.com/de/en/property-search?searchText=Berlin&marketingType=buy&page=2',
+    'https://kensington-international.com/de/en/property-search?searchText=Berlin&marketingType=buy&page=3',
+  ],
+  [
     'idealista',
     'https://www.idealista.it/affitto-case/roma-roma/lista-4.htm',
     'https://www.idealista.it/affitto-case/roma-roma/',
