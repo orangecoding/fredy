@@ -375,13 +375,16 @@ describe('test_channel', () => {
     expect(trackPoi).toHaveBeenCalledWith(TRACKING_POIS.MCP_CHANNEL_TESTED);
   });
 
+  // The reason stays in the log for a non-admin: for an address the user typed in, it says what
+  // answers on the server's own network. channelService has the admin side of it.
   it('reports a failed send rather than answering OK', async () => {
     testFire.mockRejectedValue(new Error('chat not found'));
 
     const result = await callTool('test_channel', { channelId: 'c1' });
 
     expect(result.isError).toBe(true);
-    expect(textOf(result)).toContain('chat not found');
+    expect(textOf(result)).toContain('could not be sent');
+    expect(textOf(result)).not.toContain('chat not found');
   });
 
   it('refuses a channel the user may not use', async () => {

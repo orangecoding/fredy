@@ -9,6 +9,7 @@ import Fastify from 'fastify';
 
 let db;
 const sent = [];
+const settings = { demoMode: false };
 
 vi.mock('../../lib/services/storage/SqliteConnection.js', () => ({
   default: {
@@ -16,6 +17,11 @@ vi.mock('../../lib/services/storage/SqliteConnection.js', () => ({
     execute: (sql, params = {}) => db.prepare(sql).run(params),
     withTransaction: (cb) => db.transaction(() => cb(db))(),
   },
+}));
+
+vi.mock('../../lib/services/storage/settingsStorage.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  getSettings: async () => settings,
 }));
 
 vi.mock('../../lib/utils.js', async (importOriginal) => {
@@ -61,17 +67,20 @@ describe('notificationChannelRouter', () => {
 
   const build = async () => {
     const plugin = (await import('../../lib/api/routes/notificationChannelRouter.js')).default;
+    const draftPlugin = (await import('../../lib/api/routes/notificationAdapterRouter.js')).default;
     const instance = Fastify();
     instance.addHook('preHandler', async (request) => {
       request.currentUser = currentUser;
       request.session = { currentUser: currentUser.id };
     });
     await instance.register(plugin, { prefix: '/api/notificationChannels' });
+    await instance.register(draftPlugin, { prefix: '/api/jobs/notificationAdapter' });
     return instance;
   };
 
   beforeEach(async () => {
     sent.length = 0;
+    settings.demoMode = false;
     currentUser = ALICE;
     db = new Database(':memory:');
     db.exec(`
@@ -410,6 +419,49 @@ describe('notificationChannelRouter', () => {
       const id = seed();
       currentUser = BOB;
       expect((await post(`/api/notificationChannels/${id}/try`, {})).statusCode).toBe(403);
+    });
+  });
+
+  describe('POST /api/jobs/notificationAdapter/try', () => {
+    const draft = { id: 'telegram', fields: { token: { value: 'tok' }, chatId: { value: '123' } } };
+
+    it('fires a draft that is not stored', async () => {
+      expect((await post('/api/jobs/notificationAdapter/try', draft)).statusCode).toBe(200);
+      expect(sent[0].notificationConfig[0].fields).toEqual({ token: 'tok', chatId: '123' });
+    });
+
+    it('answers 404 for an adapter this Fredy does not have', async () => {
+      expect((await post('/api/jobs/notificationAdapter/try', { id: 'nonesuch', fields: {} })).statusCode).toBe(404);
+    });
+  });
+
+  describe('in demo mode', () => {
+    beforeEach(() => {
+      settings.demoMode = true;
+    });
+
+    it('refuses a non-admin every way of sending from the server', async () => {
+      const id = seed();
+      const answers = [
+        await post('/api/jobs/notificationAdapter/try', {
+          id: 'telegram',
+          fields: { token: { value: 'tok' }, chatId: { value: '123' } },
+        }),
+        await post(`/api/notificationChannels/${id}/try`, {}),
+        await post('/api/notificationChannels', {
+          adapterId: 'telegram',
+          name: 'Work',
+          fields: { token: 'tok', chatId: '9' },
+        }),
+      ];
+      expect(answers.map((answer) => answer.statusCode)).toEqual([403, 403, 403]);
+      expect(sent).toHaveLength(0);
+    });
+
+    it('lets an admin test', async () => {
+      const id = seed();
+      currentUser = ADMIN;
+      expect((await post(`/api/notificationChannels/${id}/try`, {})).statusCode).toBe(200);
     });
   });
 });

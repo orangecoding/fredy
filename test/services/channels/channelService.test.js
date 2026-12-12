@@ -17,15 +17,33 @@ import { migratedDatabase, sqliteConnectionFor } from '../../mocks/migratedDatab
 const root = path.resolve('.');
 const ALICE = { id: 'alice', isAdmin: false };
 const BOB = { id: 'bob', isAdmin: false };
+const ALICE_AS_ADMIN = { id: 'alice', isAdmin: true };
 
 let db;
 let service;
 let storage;
+let demoMode;
+let fired;
+let fireError;
 
 beforeEach(async () => {
   db = await migratedDatabase();
+  demoMode = false;
+  fired = [];
+  fireError = null;
   vi.resetModules();
   vi.doMock(root + '/lib/services/storage/SqliteConnection.js', () => sqliteConnectionFor(() => db));
+  vi.doMock(root + '/lib/services/storage/settingsStorage.js', async (importOriginal) => ({
+    ...(await importOriginal()),
+    getSettings: async () => ({ demoMode }),
+  }));
+  // Every adapter in the catalog talks to a real service, so the send itself is replaced.
+  vi.doMock(root + '/lib/notification/testFire.js', () => ({
+    testFire: async (adapter, fields) => {
+      if (fireError != null) throw fireError;
+      fired.push({ adapterId: adapter.config.id, fields });
+    },
+  }));
   service = await import(root + '/lib/services/channels/channelService.js');
   storage = await import(root + '/lib/services/storage/configuredAdapterStorage.js');
   db.exec(
@@ -162,5 +180,85 @@ describe('listUsableChannels', () => {
     expect(listed.map((channel) => channel.name).sort()).toEqual(['Bob shared', 'Family']);
     expect(JSON.stringify(listed)).not.toContain('tok');
     expect(listed.find((channel) => channel.name === 'Bob shared')).toMatchObject({ canEdit: false, isOwner: false });
+  });
+});
+
+describe('test sends', () => {
+  it('fires a stored channel with its stored fields', async () => {
+    const id = seedTelegram();
+    expect((await service.testChannel(ALICE, id)).ok).toBe(true);
+    expect(fired).toEqual([{ adapterId: 'telegram', fields: { token: 'tok', chatId: '111', messageThreadId: '7' } }]);
+  });
+
+  it('fires a draft that is not stored yet, with the fields the editor sent', async () => {
+    const fields = { token: { value: 'tok' }, chatId: { value: '111' } };
+    expect((await service.testDraft(ALICE, 'telegram', fields)).ok).toBe(true);
+    expect(fired).toEqual([{ adapterId: 'telegram', fields }]);
+  });
+
+  it('refuses a draft for an adapter this Fredy does not have', async () => {
+    expect(await service.testDraft(ALICE, 'nonesuch', {})).toMatchObject({ ok: false, reason: 'notFound' });
+    expect(fired).toHaveLength(0);
+  });
+
+  // Otherwise the test button is a way around the rule the save holds a non-admin to: the adapter
+  // runs for real, and the sqlite one creates its database wherever dbPath points.
+  it('refuses a privileged field in a draft from a non-admin, and lets an admin test it', async () => {
+    const fields = { dbPath: { value: '/tmp/elsewhere.db' } };
+    expect(await service.testDraft(ALICE, 'sqlite', fields)).toMatchObject({ ok: false, reason: 'forbidden' });
+    expect(fired).toHaveLength(0);
+    expect((await service.testDraft(ALICE_AS_ADMIN, 'sqlite', fields)).ok).toBe(true);
+  });
+
+  // The reason is whatever the adapter's request ran into. For a url the caller typed, that maps out
+  // what answers on the server's own network: refused here, a timeout there, a status code behind
+  // the next port.
+  it('tells an admin why a test failed, and anyone else only that it did', async () => {
+    const id = seedTelegram();
+    fireError = new Error('request to http://127.0.0.1:9615/ failed, reason: connect ECONNREFUSED 127.0.0.1:9615');
+
+    for (const failed of [await service.testChannel(ALICE, id), await service.testDraft(ALICE, 'telegram', {})]) {
+      expect(failed).toMatchObject({ ok: false, reason: 'failed' });
+      expect(failed.error).not.toContain('127.0.0.1');
+      expect(failed.error).not.toContain('ECONNREFUSED');
+    }
+
+    const told = await service.testChannel(ALICE_AS_ADMIN, id);
+    expect(told.error).toContain('ECONNREFUSED 127.0.0.1:9615');
+  });
+});
+
+// The demo account is public and shared: a channel one visitor stores is there for the next one to
+// read and fire, and a test makes the server send a request to any address a visitor types in -
+// on the demo host, every service listening on localhost.
+describe('demo mode', () => {
+  beforeEach(() => {
+    demoMode = true;
+  });
+
+  it('refuses a non-admin creating, changing or testing a channel', async () => {
+    const id = seedTelegram();
+
+    const refusals = [
+      await service.saveChannel(ALICE, { adapterId: 'telegram', name: 'New', fields: { token: 't', chatId: '1' } }),
+      await service.saveChannel(ALICE, { id, fields: { token: 'tok', chatId: '222' } }),
+      await service.testChannel(ALICE, id),
+      await service.testDraft(ALICE, 'telegram', { token: { value: 't' }, chatId: { value: '1' } }),
+    ];
+
+    for (const refused of refusals) {
+      expect(refused).toMatchObject({ ok: false, reason: 'forbidden', code: 'demoMode' });
+    }
+    expect(storage.getAllChannels()).toHaveLength(1);
+    expect(storage.getChannel(id).fields.chatId).toBe('111');
+    expect(fired).toHaveLength(0);
+  });
+
+  it('leaves an admin free to set up and test channels', async () => {
+    const id = seedTelegram();
+    expect((await service.saveChannel(ALICE_AS_ADMIN, { id, fields: { token: 'tok', chatId: '222' } })).ok).toBe(true);
+    expect((await service.testChannel(ALICE_AS_ADMIN, id)).ok).toBe(true);
+    expect((await service.testDraft(ALICE_AS_ADMIN, 'telegram', {})).ok).toBe(true);
+    expect(fired).toHaveLength(2);
   });
 });
