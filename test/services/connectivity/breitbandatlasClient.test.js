@@ -3,7 +3,7 @@
  * Licensed under Apache-2.0 with Commons Clause and Attribution/Naming Clause
  */
 
-import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 const root = (await import('node:path')).resolve('.');
 const loggerPath = root + '/lib/services/logger.js';
@@ -42,7 +42,7 @@ async function loadClient() {
   vi.doMock(loggerPath, () => ({
     default: {
       debug: () => {},
-      info: () => {},
+      info: (...args) => state.recovered.push(args),
       warn: () => {},
       error: (...args) => state.logged.push(args),
     },
@@ -71,7 +71,17 @@ const serviceGone = {
 
 describe('services/connectivity/breitbandatlasClient', () => {
   beforeEach(() => {
-    state = { requests: [], answers: {}, route: null, logged: [] };
+    state = {
+      requests: [],
+      answers: {},
+      route: null,
+      logged: [],
+      recovered: [],
+    };
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   // The data set moved its configuration from app/shared/config to app/config in November 2026.
@@ -184,5 +194,73 @@ describe('services/connectivity/breitbandatlasClient', () => {
     await client.fetchGermanConnectivity(52.52, 13.4);
 
     expect(state.logged).toEqual([[`Error during Breitbandatlas request for ${FIXED}: no answer within 15s`]]);
+  });
+
+  describe('a register that stays down', () => {
+    const reset = () =>
+      new FetchError(`request to https://brgp.prod.gigabit-grundbuch.online${FIXED} failed`, 'system', {
+        code: 'ECONNRESET',
+      });
+
+    /** The next hourly sweep, well past the stand-off. */
+    const nextSweep = () => vi.setSystemTime(Date.now() + 60 * 60 * 1000);
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      state.answers = {
+        [CONFIG]: { stationaryVersion: '015', mobileVersion: '013' },
+      };
+    });
+
+    // December 2026: the register dropped every connection for more than a day, and every hourly
+    // sweep logged the same error again, which the process monitor raised as a new alert each time.
+    it('logs the failure when it starts, not once per sweep for as long as it lasts', async () => {
+      const client = await loadClient();
+      state.answers[FIXED] = reset();
+
+      for (let sweep = 0; sweep < 3; sweep++) {
+        await client.fetchGermanConnectivity(52.52, 13.4);
+        nextSweep();
+      }
+
+      expect(state.requests.filter((p) => p === FIXED)).toHaveLength(3);
+      expect(state.logged).toEqual([[`Error during Breitbandatlas request for ${FIXED}: ECONNRESET`]]);
+    });
+
+    // A register that comes back with its data moved elsewhere needs a code change, the way the 404
+    // of November 2026 did. Swallowed as "still the same outage" nobody would find out.
+    it('logs again when the failure changes', async () => {
+      const client = await loadClient();
+      state.answers[FIXED] = reset();
+      await client.fetchGermanConnectivity(52.52, 13.4);
+      nextSweep();
+
+      delete state.answers[FIXED];
+      await client.fetchGermanConnectivity(52.52, 13.4);
+
+      expect(state.logged).toEqual([
+        [`Error during Breitbandatlas request for ${FIXED}: ECONNRESET`],
+        [`Breitbandatlas responded with 404 Not Found for ${FIXED}`],
+      ]);
+    });
+
+    it('says when the register answers again, and logs the next outage anew', async () => {
+      const client = await loadClient();
+      state.answers[FIXED] = reset();
+      await client.fetchGermanConnectivity(52.52, 13.4);
+      nextSweep();
+
+      state.answers[FIXED] = fixedCell;
+      state.answers[MOBILE] = mobileCell;
+      const result = await client.fetchGermanConnectivity(52.52, 13.4);
+      nextSweep();
+
+      state.answers[FIXED] = reset();
+      await client.fetchGermanConnectivity(52.52, 13.4);
+
+      expect(result).not.toBeNull();
+      expect(state.recovered).toEqual([[`Breitbandatlas answers again for ${FIXED}.`]]);
+      expect(state.logged).toHaveLength(2);
+    });
   });
 });
