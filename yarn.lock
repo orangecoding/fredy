@@ -4612,10 +4612,10 @@ require-from-string@^2.0.2:
   resolved "https://registry.yarnpkg.com/require-from-string/-/require-from-string-2.0.2.tgz#89a7fdd938261267318eafe14f9c32e598c36909"
   integrity sha512-Xf0nWe6RseziFMu+Ap9biiUbmplq6S9/p+7w7YXP/JBHhrUDDUhwa+vANyubuqfZWTveU//DYVGsDG7RKL/vEw==
 
-resend@^6.43.2:
-  version "6.43.2"
-  resolved "https://registry.yarnpkg.com/resend/-/resend-6.43.2.tgz#04cf855e202b25091d8f25f7cedbb7e05d1754d3"
-  integrity sha512-6p5d378EKr3oe2dmtwszFv0kWp3+dOlN61ztcxkdPyTF60h/AQ29k3HE4goSdzhgZjtsf9915UvpWaPHPOrNLQ==
+resend@^6.44.0:
+  version "6.44.0"
+  resolved "https://registry.yarnpkg.com/resend/-/resend-6.44.0.tgz#5a8a67167325560793f522710efd7f5226301a6e"
+  integrity sha512-BktG4tggvUf2EL+A2xGJNOsuKz2+Y/NRV1ZlRGnAnK8Wjtdw9A9+pQVcEUWjWIiMhy1pu402fgC4PIO1VkfwLQ==
   dependencies:
     postal-mime "2.7.6"
     standardwebhooks "1.1.1"
@@ -5212,10 +5212,10 @@ unist-util-visit@^5.0.0:
     unist-util-is "^6.0.0"
     unist-util-visit-parents "^6.0.0"
 
-unpdf@3.0.0:
-  version "3.0.0"
-  resolved "https://registry.yarnpkg.com/unpdf/-/unpdf-3.0.0.tgz#ecac739ada5b7d7e6b3776fdbb9a5135084207de"
-  integrity sha512-mhQzkhOZIB13g/zXCjxKBU26ymcBZvO1NJc9rYTseut8Byo9N84oPG9f7z9KI5Q9DjIvLA+R+yTo6cwRzA+lGA==
+unpdf@3.1.0:
+  version "3.1.0"
+  resolved "https://registry.yarnpkg.com/unpdf/-/unpdf-3.1.0.tgz#d5bfbb867560688211abb439036ab0bbc518d1e6"
+  integrity sha512-QR8UEfSvfKoj6dJ94p9Ao91ozcyGQlUHwYs3/ev0fYXW++WMBo7KFQYQ9VAvnDzbx+WHeaf/ZsacUaUqnWfhYg==
 
 unpipe@~1.0.0:
   version "1.0.0"
