@@ -139,10 +139,15 @@ it carries (place and radius, buy or rent, object type, area, price) is passed o
 replaces the sort with "Newest first" (`sortField=verwaltung.techn.standVom&sortOrder=desc`) and
 reads further result pages through `page=N`.
 
-The site sits behind Cloudflare, so both the search and the exposé are read in Fredy's browser. A
-search card carries no text, so the description, the postcode and the construction year come from
-the exposé's schema.org data when provider details are enabled. The card's location is the one the
-site publishes, postcode and town; the street is never shown.
+Only the German site is supported. The same host serves the other country sites (`/ch/`, `/uk/`,
+`/es/`, `/ae/`), but they show their prices in their own currency, which Fredy would store as euro,
+so a search URL that does not start with `kensington-international.com/de/` makes the job fail with
+an error saying so.
+
+The site sits behind Cloudflare, so the search, the exposé and the check whether a listing is still
+online all run in Fredy's browser. A search card carries no text, so the description, the postcode
+and the construction year come from the exposé's schema.org data when provider details are enabled.
+The card's location is the one the site publishes, postcode and town; the street is never shown.
 
 ## BETTERHOMES
 

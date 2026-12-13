@@ -3,6 +3,7 @@
  * Licensed under Apache-2.0 with Commons Clause and Attribution/Naming Clause
  */
 
+import * as cheerio from 'cheerio';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -24,6 +25,36 @@ const fixture = (name) => fs.readFileSync(path.join(FIXTURES, name), 'utf8');
 
 const SEARCH =
   'https://kensington-international.com/de/en/property-search?loc=Berlin%2C+Germany&searchText=Berlin&marketingType=buy&objectType=haus&minArea=130&maxPrice=850000&page=1';
+
+/**
+ * What the real extractor hands back: with a selector only that element's inner html, without one the
+ * whole page. The offline fixture mock ignores the selector, which hid a details fetch that never saw
+ * the exposé's <head>.
+ *
+ * @param {string} html the page the browser would load
+ * @returns {(url: string, selector: string|null) => Promise<string>}
+ */
+const servesLikeTheBrowser = (html) => async (_url, selector) =>
+  selector == null ? html : (cheerio.load(html)(selector).html() ?? '');
+
+/**
+ * A stand-in for the alive checker's browser that answers one page load.
+ *
+ * @param {number} status the http status of the exposé
+ * @param {string} finalUrl where the page ends up
+ */
+const browserAnswering = (status, finalUrl) => {
+  const page = {
+    goto: vi.fn(async () => ({ status: () => status })),
+    url: () => finalUrl,
+    title: async () => 'KENSINGTON',
+    close: vi.fn(async () => {}),
+  };
+  return { browser: { newPage: async () => page }, page };
+};
+
+const EXPOSE =
+  'https://kensington-international.com/de/en/expose/platz-zum-leben-raum-zum-wachsen-familienhaus-in-grossziethen-KBBS26960';
 
 /** The listings of the recorded search page, normalized as a job run normalizes them. */
 const normalized = () =>
@@ -118,6 +149,25 @@ describe('#kensington search page', () => {
     expect(provider.parseListings(empty)).toEqual([]);
   });
 
+  it('reads a search on the German site in either language', async () => {
+    vi.mocked(puppeteerExtractor).mockResolvedValue(fixture('kensington.html'));
+    await expect(provider.config.getListings(SEARCH, null)).resolves.toHaveLength(5);
+    await expect(
+      provider.config.getListings('https://kensington-international.com/de/de/suche?searchText=Berlin&page=1', null),
+    ).resolves.toHaveLength(5);
+  });
+
+  it.each([
+    ['ch', 'https://kensington-international.com/ch/en/property-search?searchText=Zurich&page=1'],
+    ['uk', 'https://kensington-international.com/uk/en/property-search?searchText=London&page=1'],
+    ['es', 'https://kensington-international.com/es/es/buscar?page=1'],
+  ])('refuses a search on the %s site, whose prices are not in euro', async (site, url) => {
+    await expect(provider.config.getListings(url, null)).rejects.toThrow(
+      new RegExp(`only searches on the German site.*this one is on /${site}/`),
+    );
+    expect(puppeteerExtractor).not.toHaveBeenCalled();
+  });
+
   it('does not mistake a page that is no search result page for an empty one', async () => {
     vi.mocked(puppeteerExtractor).mockResolvedValue('<html><body>Just a moment...</body></html>');
     expect(provider.parseListings('<html><body>Just a moment...</body></html>')).toBeNull();
@@ -142,7 +192,7 @@ describe('#kensington search url', () => {
 
 describe('#kensington exposé', () => {
   it('adds the description, the postal address and the construction year', async () => {
-    vi.mocked(puppeteerExtractor).mockResolvedValue(fixture('kensington_detail.html'));
+    vi.mocked(puppeteerExtractor).mockImplementation(servesLikeTheBrowser(fixture('kensington_detail.html')));
     const [listing] = normalized();
 
     const enriched = await provider.config.fetchDetails({ ...listing, address: null }, null);
@@ -152,6 +202,8 @@ describe('#kensington exposé', () => {
     expect(enriched.address).toBe('12529 Schönefeld');
     expect(enriched.buildYear).toBe(2004);
     expect(enriched.link).toBe(listing.link);
+    // the JSON-LD sits in the <head>, which a selector would cut off
+    expect(puppeteerExtractor).toHaveBeenCalledWith(listing.link, null, expect.anything());
   });
 
   it('keeps the listing as it was when the exposé cannot be read', async () => {
@@ -164,5 +216,33 @@ describe('#kensington exposé', () => {
 
   it('reads the price the search card shows', () => {
     expect(provider.config.priceTracking.extract(fixture('kensington_detail.html'))).toBe(645000);
+  });
+});
+
+describe('#kensington alive check', () => {
+  it('runs in the browser, since Cloudflare challenges every plain request', () => {
+    expect(provider.config.browserActivityProbe).toBeTypeOf('function');
+    expect(provider.config.activityProbe).toBeUndefined();
+  });
+
+  it('reports an exposé that still loads as online', async () => {
+    const { browser, page } = browserAnswering(200, EXPOSE);
+    expect(await provider.config.browserActivityProbe(EXPOSE, browser)).toBe(1);
+    expect(page.close).toHaveBeenCalled();
+  });
+
+  it('reports an exposé that answers "Property Not Found" (404) as removed', async () => {
+    const { browser } = browserAnswering(404, EXPOSE);
+    expect(await provider.config.browserActivityProbe(EXPOSE, browser)).toBe(0);
+  });
+
+  it('reports an exposé that now lands on another page as removed', async () => {
+    const { browser } = browserAnswering(200, 'https://kensington-international.com/de/en/property-search');
+    expect(await provider.config.browserActivityProbe(EXPOSE, browser)).toBe(0);
+  });
+
+  it('does not decide anything when the page is walled off', async () => {
+    const { browser } = browserAnswering(403, EXPOSE);
+    expect(await provider.config.browserActivityProbe(EXPOSE, browser)).toBe(-1);
   });
 });
