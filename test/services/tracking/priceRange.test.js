@@ -47,6 +47,11 @@ const RECORDED_SEARCHES = [
     { min: 500, max: 1000 },
   ],
   [
+    'kensington',
+    'https://kensington-international.com/de/en/property-search?loc=Berlin%2C+Germany&searchText=Berlin&marketingType=buy&objectType=haus&minPrice=500000&maxPrice=850000&page=1',
+    { min: 500000, max: 850000 },
+  ],
+  [
     'flatfox',
     'https://flatfox.ch/de/search/?east=8.620000&max_price=1000&min_price=500&north=47.451922&object_category=APARTMENT&offer_type=RENT&south=47.298023&take=48&west=8.440000',
     { min: 500, max: 1000 },

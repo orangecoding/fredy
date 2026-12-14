@@ -20,6 +20,10 @@
     "url": "https://www.engelvoelkers.com/de/de/propertysearch?businessArea%5B%5D=residential&currency=EUR&hasSessionBounds=true&mapMode=place_mode&measurementSystem=metric&page=1&placeIds%5B%5D=ChIJ8_KccStOqEcRhtFXjKWPuo0&placeName=Berlin%2C%20Deutschland&propertyMarketingType%5B%5D=sale&searchMode=classic&searchRadius=0&sortingOptions%5B%5D=SALES_PRICE_DESC",
     "enabled": true
   },
+  "kensington": {
+    "url": "https://kensington-international.com/de/en/property-search?lat=52.5173885&lng=13.3951309&placeId=513147ea984eca2a4059cb694fc939424a40f00101f901d6f3000000000000c002089203064265726c696e&loc=Berlin%2C+Germany&searchText=Berlin&marketingType=buy&roomType=zimmer&minArea=130&maxPrice=850000&objectType=haus&page=1",
+    "enabled": true
+  },
   "imaxx": {
     "url": "https://www.imaxx.de/immobilien/?post_type=immomakler_object&radius=1&center&vermarktungsart%5B0%5D=kauf&typ%5B0%5D=wohnung",
     "enabled": true

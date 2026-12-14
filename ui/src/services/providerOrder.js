@@ -46,6 +46,7 @@ export const PROVIDER_SIZE_ORDER = [
   'ohneMakler',
   'immobilienDe',
   'engelVoelkers',
+  'kensington',
   'mcMakler',
   'betterhomes',
   'sparkasse',
