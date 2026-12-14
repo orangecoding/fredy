@@ -40,11 +40,8 @@ import Headline from '../../components/headline/Headline.jsx';
 import { useTranslation, useLocale } from '../../services/i18n/i18n.jsx';
 import { keepPopupInView, mountPopupNode } from '../../components/map/popupContent.jsx';
 import NearbyStops from '../../components/transit/NearbyStops.jsx';
-import {
-  commuteChoices,
-  describeCommuteFilter,
-  withCurrentCommute,
-} from '../../components/transit/travelTimeFormat.js';
+import TravelTimeFilter from '../../components/transit/TravelTimeFilter.jsx';
+import { commuteDestinations } from '../../components/transit/travelTimeFormat.js';
 import { formatEuroCompact } from '../../components/cards/chartTheme.js';
 import { normalizeTheme } from '../../services/theme/theme.js';
 
@@ -101,7 +98,7 @@ export default function MapView() {
   const userSettings = useSelector((state) => state.userSettings.settings);
   const homeAddresses = useMemo(() => getAddresses(userSettings), [userSettings]);
   const hasHome = homeAddresses.length > 0;
-  const commuteOptions = useMemo(() => commuteChoices(measuredPlaces(userSettings)), [userSettings]);
+  const destinations = useMemo(() => commuteDestinations(measuredPlaces(userSettings)), [userSettings]);
 
   const language = userSettings?.language ?? 'en';
   // Absent means off, which is why this needed no migration.
@@ -774,26 +771,17 @@ export default function MapView() {
                 {/* Locked rather than hidden, for the same reason as the ring above. Unlike the
                     distance ring, which recolours pins, this one hides them: a commute ceiling is
                     asked as "show me only what I could live with". */}
-                <div className="map-panel__row">
+                <div className="map-panel__row map-panel__row--stacked">
                   <Text size="small" className="map-panel__label">
                     {t('map.filterCommuteLabel')}
                   </Text>
-                  <Select
-                    placeholder={t('map.filterCommuteNone')}
-                    showClear
+                  <TravelTimeFilter
+                    destinations={destinations}
+                    value={commuteFilter}
+                    onChange={setCommuteFilter}
                     size="small"
                     disabled={!hasHome}
-                    onChange={(val) => setCommuteFilter(val ?? null)}
-                    value={commuteFilter}
-                    dropdownMatchSelectWidth={false}
-                    style={{ width: 150 }}
-                  >
-                    {withCurrentCommute(commuteOptions, commuteFilter).map(({ value }) => (
-                      <Select.Option key={value} value={value}>
-                        {describeCommuteFilter(value, t)}
-                      </Select.Option>
-                    ))}
-                  </Select>
+                  />
                 </div>
 
                 <div className="map-panel__row">

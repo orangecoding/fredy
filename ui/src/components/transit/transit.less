@@ -376,3 +376,26 @@
     white-space: nowrap;
   }
 }
+
+/* The "reachable within" filter: the address takes what the row leaves, the minutes a fixed width
+   that fits three digits next to the unit. */
+.travelTimeFilter {
+  display: flex;
+  align-items: center;
+  gap: @space-2;
+  min-width: 0;
+
+  &__destination.semi-select {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  &__minutes.semi-input-number {
+    flex: none;
+    width: 96px;
+  }
+
+  &__icon {
+    margin-right: 6px;
+  }
+}

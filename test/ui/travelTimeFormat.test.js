@@ -11,12 +11,15 @@ import {
   commuteBand,
   commuteBandMode,
   commuteBudgetOf,
-  commuteChoices,
+  commuteDestinationOf,
+  commuteDestinations,
+  commuteFilterValue,
+  defaultCommuteMinutes,
   describeCommuteFilter,
   hasAnyTime,
   parseCommuteFilter,
   primaryMode,
-  withCurrentCommute,
+  withCurrentDestination,
 } from '../../ui/src/components/transit/travelTimeFormat.js';
 
 describe('travelTimeFormat', () => {
@@ -122,67 +125,94 @@ describe('travelTimeFormat', () => {
     });
   });
 
-  describe('commuteChoices', () => {
-    it('offers each address only the ceilings of the mode it is measured in', () => {
-      const choices = commuteChoices([
-        { label: 'Work', mode: 'transit' },
-        { label: 'Nursery', mode: 'bike' },
-      ]);
-      expect(choices.map((choice) => choice.value)).toEqual([
-        'transit:15:Work',
-        'transit:30:Work',
-        'transit:45:Work',
-        'transit:60:Work',
-        'bike:15:Nursery',
-        'bike:30:Nursery',
+  describe('commuteDestinations', () => {
+    it('offers each address in the one mode it is measured in, in the order saved', () => {
+      expect(
+        commuteDestinations([
+          { label: 'Work', mode: 'transit' },
+          { label: 'Nursery', mode: 'bike' },
+        ]),
+      ).toEqual([
+        { key: 'transit:Work', label: 'Work', mode: 'transit' },
+        { key: 'bike:Nursery', label: 'Nursery', mode: 'bike' },
       ]);
     });
 
     it('measures an address without a mode by public transport, as the sweep does', () => {
-      const [first] = commuteChoices([{ label: 'Work' }]);
-      expect(first).toEqual({ value: 'transit:15:Work', label: 'Work', mode: 'transit', maxMinutes: 15 });
+      expect(commuteDestinations([{ label: 'Work' }])[0].mode).toBe('transit');
     });
 
     it('offers place types like any other address', () => {
-      const choices = commuteChoices([{ kind: 'category', category: 'supermarket', label: 'Groceries', mode: 'walk' }]);
-      expect(choices.map((choice) => choice.value)).toEqual(['walk:15:Groceries', 'walk:30:Groceries']);
+      const [groceries] = commuteDestinations([
+        { kind: 'category', category: 'supermarket', label: 'Groceries', mode: 'walk' },
+      ]);
+      expect(groceries).toEqual({ key: 'walk:Groceries', label: 'Groceries', mode: 'walk' });
     });
 
     it('skips an address without a label, which no travel time could be stored under', () => {
-      expect(commuteChoices([{ mode: 'car' }, { label: '', mode: 'car' }])).toEqual([]);
-      expect(commuteChoices(null)).toEqual([]);
-    });
-
-    it('builds values the parser reads back', () => {
-      for (const choice of commuteChoices([{ label: 'Work', mode: 'car' }])) {
-        expect(parseCommuteFilter(choice.value)).toEqual({
-          mode: choice.mode,
-          maxMinutes: choice.maxMinutes,
-          label: choice.label,
-        });
-      }
+      expect(commuteDestinations([{ mode: 'car' }, { label: '', mode: 'car' }])).toEqual([]);
+      expect(commuteDestinations(null)).toEqual([]);
     });
   });
 
-  describe('withCurrentCommute', () => {
-    const choices = commuteChoices([{ label: 'Work', mode: 'car' }]);
-
-    it('leaves the choices alone when the current value is one of them, or there is none', () => {
-      expect(withCurrentCommute(choices, 'car:30:Work')).toBe(choices);
-      expect(withCurrentCommute(choices, null)).toBe(choices);
+  describe('commuteFilterValue', () => {
+    it('takes any number of minutes, not only the old fixed steps', () => {
+      const [work] = commuteDestinations([{ label: 'Work', mode: 'car' }]);
+      expect(commuteFilterValue(work, 25)).toBe('car:25:Work');
     });
 
-    it('adds a value no choice carries, such as an old link without an address', () => {
-      expect(withCurrentCommute(choices, 'transit:30').map((choice) => choice.value)).toEqual([
-        'car:15:Work',
-        'car:30:Work',
-        'car:45:Work',
-        'transit:30',
+    it('builds values the parser reads back, colons in the label and all', () => {
+      const [office] = commuteDestinations([{ label: 'Office: 2nd floor', mode: 'transit' }]);
+      expect(parseCommuteFilter(commuteFilterValue(office, 37))).toEqual({
+        mode: 'transit',
+        maxMinutes: 37,
+        label: 'Office: 2nd floor',
+      });
+      expect(commuteDestinationOf(commuteFilterValue(office, 37))).toEqual(office);
+    });
+
+    it('leaves the address out for a destination that means any address', () => {
+      expect(commuteFilterValue(commuteDestinationOf('transit:30'), 20)).toBe('transit:20');
+    });
+  });
+
+  describe('withCurrentDestination', () => {
+    const destinations = commuteDestinations([{ label: 'Work', mode: 'car' }]);
+
+    it('leaves the list alone when the value is set on one of them, or there is none', () => {
+      expect(withCurrentDestination(destinations, 'car:25:Work')).toBe(destinations);
+      expect(withCurrentDestination(destinations, null)).toBe(destinations);
+    });
+
+    it('adds the destination of an old link without an address', () => {
+      expect(withCurrentDestination(destinations, 'transit:30')).toEqual([
+        ...destinations,
+        { key: 'transit:', label: null, mode: 'transit' },
+      ]);
+    });
+
+    it('adds an address that has since been renamed', () => {
+      expect(withCurrentDestination(destinations, 'car:30:Office').map((entry) => entry.label)).toEqual([
+        'Work',
+        'Office',
       ]);
     });
 
     it('does not offer a value nobody can read', () => {
-      expect(withCurrentCommute(choices, 'teleport:30')).toBe(choices);
+      expect(withCurrentDestination(destinations, 'teleport:30')).toBe(destinations);
+    });
+  });
+
+  describe('defaultCommuteMinutes', () => {
+    it('starts a walk or a ride shorter than a train or a drive', () => {
+      expect(defaultCommuteMinutes('transit')).toBe(30);
+      expect(defaultCommuteMinutes('car')).toBe(30);
+      expect(defaultCommuteMinutes('bike')).toBe(15);
+      expect(defaultCommuteMinutes('walk')).toBe(15);
+    });
+
+    it('falls back to the public transport default for a mode it does not know', () => {
+      expect(defaultCommuteMinutes('teleport')).toBe(30);
     });
   });
 

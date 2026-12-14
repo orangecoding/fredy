@@ -59,6 +59,17 @@
 }
 
 /*
+ * The travel time filter is two fields, the address and the minutes. Beside its label they left the
+ * address a box too narrow to read, so this row puts the label on top and gives them the full width.
+ * Two classes for the same reason as the folded panel above.
+ */
+.map-panel__row.map-panel__row--stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+/*
  * The heading, now a button: the same line of type, pressable. In the text colour, because on a
  * phone this is the one control on the map that says where the filters went.
  */
