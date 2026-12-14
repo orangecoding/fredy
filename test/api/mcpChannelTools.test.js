@@ -41,6 +41,10 @@ vi.mock('../../lib/services/storage/configuredAdapterStorage.js', () => ({
   normaliseVisibility: (value) => (['private', 'admin', 'everyone'].includes(value) ? value : 'private'),
   VISIBILITY: Object.freeze({ PRIVATE: 'private', ADMIN: 'admin', EVERYONE: 'everyone' }),
 }));
+vi.mock('../../lib/services/storage/settingsStorage.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  getSettings: async () => ({ demoMode: false }),
+}));
 vi.mock('../../lib/notification/testFire.js', () => ({ testFire: vi.fn(async () => {}) }));
 vi.mock('../../lib/services/tracking/Tracker.js', () => ({ trackPoi: vi.fn() }));
 vi.mock('../../lib/mcp/jobDraftContext.js', () => ({ buildDraftContext: vi.fn() }));
