@@ -48,7 +48,7 @@ describe('an existing user can be edited without resetting their password', () =
 
 describe('the form checks before it sends', () => {
   it('has named rules of its own rather than four ifs in a component', () => {
-    expect(mutator).toMatch(/userProblems\(\{ username, password, password2, mode \}\)/);
+    expect(mutator).toMatch(/userProblems\(\{ username, password, password2, mode, passwordRequired \}\)/);
     expect(mutator).toMatch(/if \(problems\.length > 0\) \{\s*\n\s*return;/);
   });
 
@@ -63,8 +63,9 @@ describe('the form checks before it sends', () => {
 });
 
 describe('two cards, not four, and no dividers between them', () => {
-  it('has exactly two SegmentParts', () => {
-    expect([...mutator.matchAll(/<SegmentPart/g)]).toHaveLength(2);
+  it('has exactly two SegmentParts, plus the passkey on an edit of somebody who has one', () => {
+    expect([...mutator.matchAll(/<SegmentPart/g)]).toHaveLength(3);
+    expect(mutator).toMatch(/\{mode === 'edit' && passkey && \(\s*<SegmentPart/);
   });
 
   it('draws no line between two bordered cards', () => {
@@ -150,13 +151,26 @@ describe('saving is the sticky bar the settings and admin pages use', () => {
   });
 
   it('counts a typed password as a change, because there is nothing to compare it to', () => {
-    expect(mutator).toMatch(/password\.length > 0 \|\| password2\.length > 0/);
+    expect(mutator).toMatch(/password\.length > 0 \|\|\s*password2\.length > 0/);
   });
 
   it('measures dirtiness against what the form was handed', () => {
-    expect(mutator).toMatch(/username !== loaded\.username \|\| isAdmin !== loaded\.isAdmin/);
+    expect(mutator).toMatch(/username !== loaded\.username \|\|\s*isAdmin !== loaded\.isAdmin/);
     expect(mutator).toMatch(
       /setLoaded\(\{ username: user\?\.username \|\| '', isAdmin: user\?\.isAdmin \|\| false \}\)/,
+    );
+  });
+
+  // Removing a passkey waits for Save, so a removal that is only marked is an unsaved change too.
+  it('counts a passkey marked for removal as a change', () => {
+    expect(mutator).toMatch(/password2\.length > 0 \|\|\s*removingPasskey;/);
+  });
+
+  // React Router keeps the form when only the user id in the address changes (history, a typed
+  // address). A removal marked, or a password typed, for one user must not be saved onto the next.
+  it('starts each user it loads from an untouched form', () => {
+    expect(mutator).toMatch(
+      /useEffect\(\(\) => \{\s*(?:\/\/[^\n]*\n\s*)*setPassword\(''\);\s*setPassword2\(''\);\s*setRemovingPasskey\(false\);\s*setSubmitted\(false\);\s*async function init\(\)/,
     );
   });
 
@@ -181,5 +195,22 @@ describe('removing a user says what is about to be lost', () => {
   it('confirms in the error colour with the verb, not with an accent OK', () => {
     expect(removal).toMatch(/okText=\{t\('users\.removeUser'\)\}/);
     expect(removal).toMatch(/type: 'danger'/);
+  });
+});
+
+describe('the passkey sign-in on the login page', () => {
+  // A passkey an administrator or a reset removed is still on the device. The next sign-in, with
+  // the password or another passkey, tells the password manager which passkeys still count.
+  it('tidies the password manager after every sign-in, where passkeys exist', () => {
+    expect(login).toMatch(
+      /const enterApp = async \(\) => \{\s*if \(passkeysShown\) \{\s*await getPasskeyStatus\(\)\s*\.then\(\(status\) => tellPasswordManager\(status\)\)\s*\.catch\(\(\) => \{\}\);\s*\}/,
+    );
+  });
+
+  // A passkey Fredy has no row for: removed (the device still offers it after a reset), or made by
+  // another app on the same host name, localhost above all. The generic failure text would send a
+  // reset user back into the reset, and "it was removed" is wrong for a passkey never made here.
+  it('sends somebody with a passkey Fredy does not know to the password', () => {
+    expect(login).toMatch(/problem === 'passkey-unknown'\) \{\s*setError\(t\('login\.passkeyUnknown'\)\);/);
   });
 });

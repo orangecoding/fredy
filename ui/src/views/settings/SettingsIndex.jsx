@@ -12,7 +12,7 @@ import { availableLanguages, useTranslation } from '../../services/i18n/i18n.jsx
 import { useSelector } from '../../services/state/store.js';
 import { normalizeTheme } from '../../services/theme/theme.js';
 import { SETTINGS_PAGE_ICONS } from './settingsPageIcons.js';
-import { ADMIN_SETTINGS_PAGES, USER_SETTINGS_PAGES } from './settingsPages.js';
+import { ADMIN_SETTINGS_PAGES, userSettingsPagesFor } from './settingsPages.js';
 
 import './SettingsIndex.less';
 
@@ -66,6 +66,7 @@ export default function SettingsIndex({ focus = 'user' }) {
   const theme = normalizeTheme(useSelector((state) => state.userSettings.settings.theme));
   const language = useSelector((state) => state.userSettings.settings.language) ?? 'en';
   const debugOn = useSelector((state) => state.generalSettings.settings?.debug_logging_enabled === true);
+  const demoMode = useSelector((state) => state.generalSettings.settings?.demoMode === true);
   const instanceRef = useRef(null);
 
   useEffect(() => {
@@ -88,7 +89,7 @@ export default function SettingsIndex({ focus = 'user' }) {
           </h2>
           <span className="settingsIndex__scope">{t('settings.scopeUser')}</span>
         </header>
-        {USER_SETTINGS_PAGES.map((page) => (
+        {userSettingsPagesFor({ demoMode, isAdmin }).map((page) => (
           <Row key={page.path} page={page} state={states[page.path]} />
         ))}
       </section>

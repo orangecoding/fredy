@@ -11,6 +11,10 @@ const root = (await import('node:path')).resolve('.');
 let storedUsers;
 /** Every argument `upsertUser` was called with, in order. */
 let upserts;
+/** Users with a passkey, and whether it locks their password sign-in. */
+let passkeys;
+/** Every storage call that ended sessions or removed a passkey, in order. */
+let events;
 
 /**
  * Register the user plugin against a fastify double and hand back its handlers.
@@ -23,6 +27,8 @@ async function loadHandlers() {
     { id: 'kim-1', username: 'kim', isAdmin: false },
   ];
   upserts = [];
+  passkeys = { 'kim-1': { locked: false } };
+  events = [];
 
   vi.resetModules();
   vi.doMock(root + '/lib/services/storage/userStorage.js', () => ({
@@ -33,6 +39,15 @@ async function loadHandlers() {
     getMcpToken: () => null,
     removeUser: vi.fn(),
     upsertUser: async (payload) => upserts.push(payload),
+    endSessionsOfUser: (args) => events.push(['endSessions', args]),
+  }));
+  vi.doMock(root + '/lib/services/storage/passkeyStorage.js', () => ({
+    isPasswordLocked: (userId) => passkeys[userId]?.locked === true,
+    getPasskeyOfUser: (userId) =>
+      passkeys[userId]
+        ? { rpId: 'fredy.example.com', createdAt: 1, lastUsedAt: 2, publicKey: new Uint8Array([1]), credentialId: 'c' }
+        : null,
+    removePasskey: (userId) => events.push(['removePasskey', userId]),
   }));
   vi.doMock(root + '/lib/services/storage/jobStorage.js', () => ({
     removeJobsByUserId: vi.fn(),
@@ -240,6 +255,73 @@ describe('POST /api/admin/users', () => {
   });
 });
 
+describe('POST /api/admin/users with removePasskey', () => {
+  /** @type {(request: any, reply: any) => any} */
+  let post;
+
+  beforeEach(async () => {
+    post = (await loadHandlers())['POST /'];
+  });
+
+  async function save(body) {
+    const reply = replyDouble();
+    await post({ body, session: { currentUser: 'admin-1', sessionId: 'admin-session' } }, reply);
+    return reply.recorded;
+  }
+
+  const edit = (extra) => ({ userId: 'kim-1', username: 'kim', password: '', password2: '', isAdmin: false, ...extra });
+
+  it("removes the passkey and ends the user's sessions", async () => {
+    const { status } = await save(edit({ removePasskey: true }));
+
+    expect(status).toBe(200);
+    expect(events).toEqual([
+      ['removePasskey', 'kim-1'],
+      ['endSessions', { userId: 'kim-1', keepSessionId: 'admin-session' }],
+    ]);
+  });
+
+  it('refuses to leave a passkey-only account without a password', async () => {
+    passkeys['kim-1'].locked = true;
+
+    const { status, payload } = await save(edit({ removePasskey: true }));
+
+    expect(status).toBe(400);
+    expect(payload.code).toBe('password-required');
+    expect(events).toEqual([]);
+    expect(upserts).toEqual([]);
+  });
+
+  it('removes the passkey of a passkey-only account together with a new password', async () => {
+    passkeys['kim-1'].locked = true;
+
+    const { status } = await save(edit({ removePasskey: true, password: 'n3w', password2: 'n3w' }));
+
+    expect(status).toBe(200);
+    expect(upserts[0].password).toBe('n3w');
+    expect(events[0]).toEqual(['removePasskey', 'kim-1']);
+  });
+
+  it('leaves the passkey alone without the flag', async () => {
+    await save(edit({}));
+
+    expect(events).toEqual([]);
+  });
+
+  it('ignores the flag when creating a user', async () => {
+    const { status } = await save({
+      username: 'neo',
+      password: 'x',
+      password2: 'x',
+      isAdmin: false,
+      removePasskey: true,
+    });
+
+    expect(status).toBe(200);
+    expect(events).toEqual([]);
+  });
+});
+
 describe('GET /api/admin/users/:userId', () => {
   it('answers 404 for an unknown id rather than 200 with null', async () => {
     const get = (await loadHandlers())['GET /:userId'];
@@ -252,8 +334,16 @@ describe('GET /api/admin/users/:userId', () => {
 
   it('still returns a known user', async () => {
     const get = (await loadHandlers())['GET /:userId'];
+    const user = await get({ params: { userId: 'admin-1' } }, replyDouble());
+
+    expect(user).toEqual({ id: 'admin-1', username: 'admin', isAdmin: true, passkey: null });
+  });
+
+  // The edit page shows where the passkey works and when it was used, never its key.
+  it('describes the passkey without its key', async () => {
+    const get = (await loadHandlers())['GET /:userId'];
     const user = await get({ params: { userId: 'kim-1' } }, replyDouble());
 
-    expect(user).toEqual({ id: 'kim-1', username: 'kim', isAdmin: false });
+    expect(user.passkey).toEqual({ rpId: 'fredy.example.com', createdAt: 1, lastUsedAt: 2 });
   });
 });

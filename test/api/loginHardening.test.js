@@ -42,6 +42,7 @@ describe('login hardening', () => {
       updatePasswordHash: (args) => state.rehashed.push(args),
       getUser: (id) => state.users.find((u) => u.id === id) ?? null,
     }));
+    vi.doMock('../../lib/services/storage/passkeyStorage.js', () => ({ getPasskeyOfUser: () => null }));
     vi.doMock('../../lib/services/storage/settingsStorage.js', () => ({
       getSettings: async () => ({ demoMode: false }),
     }));

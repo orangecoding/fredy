@@ -10,6 +10,7 @@ let issued = 0;
  *
  * `regenerate` behaves like the plugin's: it swaps `request.session` for an empty session under a
  * new id, so code that kept a reference to the old object would be caught writing to the wrong one.
+ * Every session has a `cookie`, as the plugin's always does.
  *
  * @template {Object} T
  * @param {T} request
@@ -18,6 +19,7 @@ let issued = 0;
  */
 export function withSession(request, data = {}) {
   const make = (fields) => ({
+    cookie: {},
     ...fields,
     sessionId: `sid-${++issued}`,
     async regenerate() {

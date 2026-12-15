@@ -1,0 +1,136 @@
+/*
+ * Copyright (c) 2026 by Christian Kellner.
+ * Licensed under Apache-2.0 with Commons Clause and Attribution/Naming Clause
+ */
+
+@import '../../../tokens.less';
+
+.signInPage {
+  &__banner {
+    margin-bottom: @space-4;
+  }
+
+  &__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: @space-4;
+
+    & + & {
+      margin-top: @space-3;
+    }
+
+    @media (max-width: 768px) {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+  }
+
+  &__label {
+    font-size: @text-base;
+    font-weight: @weight-medium;
+    color: @color-text;
+  }
+
+  &__text {
+    margin: 0;
+    max-width: 60ch;
+    font-size: @text-sm;
+    line-height: 1.5;
+    color: @color-muted;
+  }
+
+  &__notice {
+    display: flex;
+    flex-direction: column;
+    gap: @space-1;
+    font-size: @text-sm;
+    color: @color-text;
+  }
+
+  &__facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: @space-3;
+    margin: 0 0 @space-4;
+
+    dt {
+      font-size: @text-xs;
+      color: @color-muted;
+    }
+
+    dd {
+      margin: @space-1 0 0;
+      font-size: @text-sm;
+      color: @color-text;
+    }
+  }
+
+  &__host {
+    font-family: @font-mono;
+  }
+
+  &__ways {
+    margin: 0;
+    padding-left: @space-5;
+    display: flex;
+    flex-direction: column;
+    gap: @space-2;
+    font-size: @text-sm;
+    line-height: 1.5;
+    color: @color-muted;
+
+    strong {
+      color: @color-text;
+      font-weight: @weight-medium;
+    }
+  }
+}
+
+.signInDialog {
+  display: flex;
+  flex-direction: column;
+  gap: @space-2;
+
+  &__text {
+    margin: 0 0 @space-2;
+    font-size: @text-sm;
+    line-height: 1.5;
+    color: @color-text;
+  }
+
+  &__label {
+    font-size: @text-sm;
+    font-weight: @weight-medium;
+    color: @color-text;
+  }
+
+  &__note {
+    margin: @space-2 0 0;
+    font-size: @text-xs;
+    line-height: 1.5;
+    color: @color-muted;
+  }
+
+  &__error {
+    margin: 0;
+    font-size: @text-sm;
+    color: @color-error;
+  }
+
+  &__risks {
+    margin: 0 0 @space-2;
+    padding-left: @space-5;
+    display: flex;
+    flex-direction: column;
+    gap: @space-2;
+    font-size: @text-sm;
+    line-height: 1.5;
+    color: @color-muted;
+
+    strong {
+      color: @color-text;
+      font-weight: @weight-medium;
+    }
+  }
+}

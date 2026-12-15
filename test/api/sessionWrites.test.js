@@ -67,6 +67,12 @@ describe('session writes', () => {
       await startSession(request, 'user-1');
       return {};
     });
+    // What the passkey sign-in does before it signs in: a short session that only holds a challenge.
+    app.post('/short', async (request) => {
+      request.session.passkeyChallenge = { purpose: 'login' };
+      request.session.cookie.maxAge = 5 * 60 * 1000;
+      return {};
+    });
     app.get('/api/jobs', { preHandler: authHook }, async () => ({}));
     app.get('/asset.js', async () => 'console.log(1)');
     await app.ready();
@@ -92,6 +98,15 @@ describe('session writes', () => {
     await app.inject({ method: 'GET', url: '/asset.js', headers: { cookie } });
 
     expect(writes).toBe(afterLogin);
+  });
+
+  // `regenerate` carries the loaded session's cookie options over, the 5 minute lifetime of a
+  // challenge-only session included. A sign-in gets the full lifetime whatever came before it.
+  it('gives a sign-in the full lifetime after a short session', async () => {
+    const short = sessionCookieHeader(await app.inject({ method: 'POST', url: '/short' })).split(';')[0];
+    const res = await app.inject({ method: 'POST', url: '/login', headers: { cookie: short } });
+    const expires = /Expires=([^;]+)/.exec(sessionCookieHeader(res))?.[1];
+    expect(new Date(expires).getTime()).toBe(new Date(NOW + SESSION_COOKIE_MAX_AGE).setMilliseconds(0));
   });
 
   it('writes once a minute of use, and sends the cookie with a fresh expiry when it does', async () => {

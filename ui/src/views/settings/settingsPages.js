@@ -17,6 +17,7 @@
  * @property {string} path Route of the page.
  * @property {string} labelKey Translation key of its name.
  * @property {string} icon Name of its icon in the phone's list, see `SettingsIndex`.
+ * @property {boolean} [demoHidden] Left out for demo visitors, see {@link userSettingsPagesFor}.
  */
 
 /**
@@ -31,7 +32,20 @@ export const USER_SETTINGS_PAGES = Object.freeze([
   { path: '/settings/notifications', labelKey: 'settings.tabNotifications', icon: 'notifications' },
   { path: '/settings/connections', labelKey: 'settings.tabConnections', icon: 'connections' },
   { path: '/settings/mcp-server', labelKey: 'settings.tabMcpServer', icon: 'mcpServer' },
+  { path: '/settings/sign-in', labelKey: 'settings.tabSignIn', icon: 'signIn', demoHidden: true },
 ]);
+
+/**
+ * The settings pages of whoever is signed in. A demo visitor shares one account with everybody
+ * else and gets no passkeys, so the Sign-in page is left out for them. The administrator of a demo
+ * instance keeps it.
+ *
+ * @param {{demoMode: boolean, isAdmin: boolean}} who
+ * @returns {ReadonlyArray<Readonly<SettingsPage>>}
+ */
+export function userSettingsPagesFor({ demoMode, isAdmin }) {
+  return demoMode && !isAdmin ? USER_SETTINGS_PAGES.filter((page) => !page.demoHidden) : USER_SETTINGS_PAGES;
+}
 
 /**
  * Settings that belong to the instance. Administrators only.

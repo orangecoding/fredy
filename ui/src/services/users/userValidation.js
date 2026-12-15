@@ -30,9 +30,11 @@
  * @param {string} draft.password
  * @param {string} draft.password2
  * @param {'create'|'edit'} draft.mode
+ * @param {boolean} [draft.passwordRequired] - An edit that has to set a password, because it removes
+ *   the passkey of an account that signs in with its passkey only.
  * @returns {UserProblem[]} Empty when the account can be saved.
  */
-export function userProblems({ username, password, password2, mode } = {}) {
+export function userProblems({ username, password, password2, mode, passwordRequired = false } = {}) {
   const problems = [];
 
   if (typeof username !== 'string' || username.trim().length === 0) {
@@ -41,7 +43,9 @@ export function userProblems({ username, password, password2, mode } = {}) {
 
   // Empty on an edit means "keep the stored password". Empty on a create means there would be
   // none at all.
-  if (mode === 'create' && (password ?? '').length === 0) {
+  // An edit has to set one too when it removes the passkey of an account that locked password
+  // sign-in: that account would otherwise be left with no way in.
+  if ((mode === 'create' || passwordRequired) && (password ?? '').length === 0) {
     problems.push({ key: 'passwordMissing', field: 'password' });
   }
 

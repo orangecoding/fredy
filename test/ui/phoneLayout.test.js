@@ -8,7 +8,11 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
-import { ADMIN_SETTINGS_PAGES, USER_SETTINGS_PAGES } from '../../ui/src/views/settings/settingsPages.js';
+import {
+  ADMIN_SETTINGS_PAGES,
+  USER_SETTINGS_PAGES,
+  userSettingsPagesFor,
+} from '../../ui/src/views/settings/settingsPages.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf-8');
@@ -53,13 +57,23 @@ describe('settings pages', () => {
   });
 
   it('builds the tab strips and the phone list from the same definitions', () => {
-    expect(settingsLayout).toMatch(/USER_SETTINGS_PAGES\.map/);
+    expect(settingsLayout).toMatch(/userSettingsPagesFor\(\{ demoMode, isAdmin \}\)\.map/);
     expect(adminLayout).toMatch(/ADMIN_SETTINGS_PAGES\.map/);
-    expect(settingsIndex).toMatch(/USER_SETTINGS_PAGES\.map/);
+    expect(settingsIndex).toMatch(/userSettingsPagesFor\(\{ demoMode, isAdmin \}\)\.map/);
     expect(settingsIndex).toMatch(/ADMIN_SETTINGS_PAGES\.map/);
     // A second copy of the paths in a layout is exactly what the module is there to prevent.
     expect(settingsLayout).not.toMatch(/'\/settings\/preferences'/);
     expect(adminLayout).not.toMatch(/'\/admin\/system'/);
+  });
+
+  // Demo visitors share one account and the passkey routes refuse them, so the page has nothing for
+  // them. The administrator of a demo instance keeps it.
+  it('leaves the Sign-in page out for a demo visitor only', () => {
+    const paths = (who) => userSettingsPagesFor(who).map((page) => page.path);
+    expect(paths({ demoMode: true, isAdmin: false })).not.toContain('/settings/sign-in');
+    expect(paths({ demoMode: true, isAdmin: false })).toHaveLength(USER_SETTINGS_PAGES.length - 1);
+    expect(paths({ demoMode: true, isAdmin: true })).toContain('/settings/sign-in');
+    expect(paths({ demoMode: false, isAdmin: false })).toEqual(USER_SETTINGS_PAGES.map((page) => page.path));
   });
 
   it('draws an icon for every page, the same one in the column and in the phone list', () => {

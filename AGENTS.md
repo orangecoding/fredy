@@ -153,7 +153,7 @@ An adapter *configuration* is separate from the adapter itself: it is a row in `
 | Listing documents | `lib/services/storage/listingAttachmentsStorage.js` | Uploaded exposés (`listing_attachments`), bytes and all. Type and filename guards in `lib/services/listings/attachmentTypes.js`; routes in `lib/api/routes/listingAttachmentsRouter.js` |
 | Adding a listing by URL | `lib/services/listings/manualListingService.js` | `POST /api/listings`. Resolves the provider by exact host (`resolveProviderForUrl` in `lib/services/jobs/providerUrl.js`, mirrored in the UI copy), reads the advert with `fetchListingByUrl`, then runs `FredyPipelineExecutioner.ingest()`: the tail of a run (geocode, store, distances, similarity entry, picture, benchmark, scam check, travel times) without the filters and without a notification. The listing is stored under a job the user picks, so everything keyed on the job applies to it; `listings.added_manually` marks it, written on insert only |
 | Finance rules | `lib/services/finance/rules/` | What the finance calculation does differently per country, behind one interface (`PurchaseRules` in `rules/index.js`): purchase costs, how the loan is shaped, the tax deduction, the loan cap, the price a budget carries (forward and inverse side by side, so they cannot drift), the rent surcharge. Two adapters: `germanRules.js` (Kaufnebenkosten, Tilgung) and `dutchRules.js` (kosten koper, NHG, 30-year annuity, mortgage interest deduction). `rulesFor(country)` picks one; every other country gets the German ones. The calculation (`financing.js`, `affordability.js`, `calculate.js`) takes the rules as its last argument and never asks which country it is. Which rules: a listing is judged with its provider's country (`listingRules.js`, resolved per provider so the SQL affordability filter, which groups its price windows by provider, and the chips agree); the calculator, with no listing behind it, uses `rulesCountry` from the finance profile (`calculatorRulesOf`) |
-| Country setting | `settings.country` | The country the user is looking in (Settings → Preferences). Adds itself to address lookups and the map's bounds (`getCountriesForUser`, `useProviderCountries`), and does nothing else: it has no say in the finance rules. Selectable is any country a provider declares (`getProviderCountries`, `selectableCountries` in the UI), so a provider for a new country needs no other edit |
+| Country setting | `settings.country` | The country the user is looking in (User Settings → Preferences). Adds itself to address lookups and the map's bounds (`getCountriesForUser`, `useProviderCountries`), and does nothing else: it has no say in the finance rules. Selectable is any country a provider declares (`getProviderCountries`, `selectableCountries` in the UI), so a provider for a new country needs no other edit |
 | Listing pictures | `lib/services/storage/listingMediaStorage.js` | First picture as WebP bytes, the rest of the gallery as deflated urls (`listing_media`). Download and shrinking in `lib/services/listings/listingPictures.js` (sharp), background queue in `previewCaptureQueue.js`, served by `GET /api/listings/:id/image` |
 
 ### Uploaded documents live in the database
@@ -316,9 +316,48 @@ Responses are Markdown via `lib/mcp/mcpNormalizer.js`.
 
 `get_listing` carries the listing's notes and the metadata of its documents (id, filename, type, size); `get_listing_document` reads one of them by that id. Neither kind of document goes out as stored (`lib/mcp/listingDocument.js`): MCP clients do not reliably hand a binary PDF to the model, so a PDF goes out as its text, read with pdf.js through `unpdf` (`lib/services/listings/pdfText.js`, imported on first use) in parts of at most `MAX_DOCUMENT_TEXT_CHARS`, continued with `fromPage`. An image goes through `compressPreview` with a 1600px edge, since an upload may be far above the 5 MB the Claude API accepts per image. Anything that cannot be sent is refused with a pointer to the web UI.
 
-Each user can switch the server off, or single tools, under Settings → MCP server (user setting `mcp_server`, `{ enabled, disabledTools }`, read through `lib/mcp/mcpUserSettings.js`). `authenticateToolCall` enforces both on every call; `applyMcpToolSettings` trims `tools/list` per request. The settings page gets its tool list from `GET /api/user/mcp-server`, which reads it off the registered tools (`mcpToolCatalog`), so a new tool needs no UI change. Register tools through `server.tool()` inside `createMcpServer`: that is what records them.
+Each user can switch the server off, or single tools, under User Settings → MCP server (user setting `mcp_server`, `{ enabled, disabledTools }`, read through `lib/mcp/mcpUserSettings.js`). `authenticateToolCall` enforces both on every call; `applyMcpToolSettings` trims `tools/list` per request. The settings page gets its tool list from `GET /api/user/mcp-server`, which reads it off the registered tools (`mcpToolCatalog`), so a new tool needs no UI change. Register tools through `server.tool()` inside `createMcpServer`: that is what records them.
 
 Job creation is a draft-based interview, not a single call: `lib/mcp/jobDraftStore.js` holds the state (in memory, per user, 30 min) and computes the next question; `lib/mcp/jobDraftContext.js` is the only part that reads the database and is what strips channel secrets. Write tools go through `authenticateWriteToolCall`, which also enforces the `mcp:write` OAuth scope and refuses non-admins while demo mode is on.
+
+### Passkeys
+
+One WebAuthn passkey per user (`user_passkey`, keyed by `user_id`), through `@simplewebauthn/server` and
+`@simplewebauthn/browser`. The ceremony helpers are in `lib/services/security/passkeys.js`, storage in
+`lib/services/storage/passkeyStorage.js`. Sign-in is `POST /api/login/passkey/options` then `POST /api/login/passkey`
+(`loginRoute.js`, discoverable credentials, so no user name); managing the own passkey is
+`/api/user/passkey` (`passkeyRoute.js`); an admin removes one with `removePasskey: true` on `POST /api/admin/users`.
+
+- The relying party is the request's `Origin` (`relyingPartyOf`): https on a host name, or http on `localhost`. An
+  IP literal is never one, because browsers refuse passkeys there. The rp id is stored with the passkey and
+  checked on every use, so a passkey made on one address answers `passkey-wrong-host` with that host elsewhere.
+- Challenges live in the session (`session.passkeyChallenge`), carry a purpose, expire after 5 minutes and are
+  taken once. A session nobody is signed in to (the public passkey sign-in) gets a 5 minute cookie with its
+  challenge, so its row does not stay 30 days; `startSession` gives every sign-in the full lifetime again,
+  because `regenerate()` carries the old cookie options over.
+- `locks_password` locks password sign-in for that user (the UI says "disable"/"enable password sign-in"; code,
+  routes and the column keep "lock"): a correct password then gets `403 {code:'passkey-only', host}`
+  (the host the passkey works on, for addresses where the login page has no passkey to offer),
+  a wrong one still the plain 401. `users.signIn` (`password`, `both`, `passkey`) is derived from the join in
+  `userStorage.js`, never stored.
+- Locking, unlocking and removing need the passkey itself; creating needs the current password.
+  Refusals on the authenticated routes are 403, never 401: `xhr.js` reads every 401 as an expired session.
+- Removing the passkey of a locked account needs a new password in the same request, from the user and from an
+  admin, or the account would have no way in. "Forgot password/passkey?" (`/reset-password`) removes the passkey.
+- A removed passkey stays in the password manager. `tellPasswordManager` (passkeyClient.js) sends the WebAuthn
+  signal `allAcceptedCredentials` with the status the server just answered (`credentialId`, and `userHandle` from
+  `userHandleOf`, the same bytes `registrationOptions` creates the passkey with): on every status the Sign-in page
+  gets and after every sign-in. Keyed by the user handle, so passkeys of other apps on the same host name stay.
+  Never `signalUnknownCredential` on a failed passkey sign-in: on localhost that credential is usually another
+  app's. No signal at all when an accepted passkey's id is missing, since leaving it out could delete the only
+  way into an account without password sign-in.
+- Demo visitors (demo mode, not admin) never see the Sign-in page: `userSettingsPagesFor` leaves it out of the
+  settings column and the phone list, a typed address redirects, and the routes refuse them.
+- Tracking: `PASSKEY_CREATED`, `PASSWORD_SIGN_IN_DISABLED` and `PASSWORD_SIGN_IN_ENABLED` (the switch, or removing
+  the passkey of an account whose password was off), counted on the change and only for the user's own actions.
+- Creating or removing a passkey and every password change end the user's other sessions (`endSessionsOfUser`). The
+  caller's own session is found by its generation, not its `sid`: a sign-in regenerates the session, which
+  keeps the row's `sid` and gives `request.session.sessionId` a new value.
 
 ## Key Conventions
 

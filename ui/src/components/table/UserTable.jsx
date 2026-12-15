@@ -91,6 +91,19 @@ export default function UserTable({ user = [], onUserRemoval, onUserEdit } = {})
           ),
         },
         {
+          title: t('users.tableColumnSignIn'),
+          dataIndex: 'signIn',
+          render: (value) => (
+            <span className={`userTable__signIn${value === 'passkey' ? ' userTable__signIn--passkey' : ''}`}>
+              {value === 'passkey'
+                ? t('users.signIn.passkey')
+                : value === 'both'
+                  ? t('users.signIn.both')
+                  : t('users.signIn.password')}
+            </span>
+          ),
+        },
+        {
           title: t('users.tableColumnLastLogin'),
           dataIndex: 'lastLogin',
           render: (value) => (value == null ? '---' : format(value, true, locale)),

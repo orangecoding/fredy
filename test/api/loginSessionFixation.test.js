@@ -18,6 +18,7 @@ vi.mock('../../lib/services/storage/userStorage.js', () => ({
   setLastLoginToNow: vi.fn(),
   updatePasswordHash: vi.fn(),
 }));
+vi.mock('../../lib/services/storage/passkeyStorage.js', () => ({ getPasskeyOfUser: () => null }));
 vi.mock('../../lib/services/storage/settingsStorage.js', () => ({ getSettings: vi.fn(async () => ({})) }));
 vi.mock('../../lib/services/tracking/Tracker.js', () => ({ trackDemoAccessed: vi.fn(), trackPoi: vi.fn() }));
 vi.mock('../../lib/services/tour/tourService.js', () => ({ cancelTourOnLogout: vi.fn() }));

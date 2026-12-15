@@ -104,13 +104,36 @@ yarn run start:backend   # serves the UI and the API on port 9998
 
 Fredy is in the [Unraid](https://unraid.net/) community store.
 
-### Forgot your password?
+### Passkeys
 
-Click **Forgot password?** on the login screen. Fredy writes a one-time code to its logs:
+Every user can set up one passkey under **User Settings → Sign-in** and then sign in with
+**Sign in with a passkey** on the login screen, without user name or password. Browsers only offer passkeys on
+an HTTPS address with a host name (or on `localhost`), so a Fredy reached as `http://192.168.1.10:9998` cannot
+use them. A passkey works only on the address it was created on; opened under another one, Fredy tells you
+which address that is. To replace a passkey, remove it and create a new one. Creating or removing it signs out
+your other sessions, so a lost device does not stay signed in. A removed passkey stays in your password manager
+until it is told otherwise: Fredy asks it to drop the passkey, and browsers with the WebAuthn signal API (a
+current Chrome, for example) do. Elsewhere, delete it in the password manager yourself.
+
+Once a passkey exists, a user can also disable password sign-in for their account: from then on their password
+is refused even when it is right, and the login screen says the account signs in with a passkey only. Fredy shows
+the risks first and wants them confirmed. While it is disabled, **User Settings → Sign-in** says so, and
+administrators see "Passkey only" for that user under **Administration → Users**. Removing the passkey of such
+an account asks for a new password in the same step, so the account never ends up without a way in.
+
+Lost the device the passkey is on? Removing a passkey yourself needs the passkey, so the way out is the same as
+for a lost password (below), or an administrator removing it under **Administration → Users**. Both remove the
+passkey, enable password sign-in again and sign out the account's sessions. The reset always sets a new
+password; an administrator has to set one when password sign-in was disabled.
+
+### Forgot your password or passkey?
+
+Click **Forgot password/passkey?** on the login screen. Fredy writes a one-time code to its logs:
 `docker logs fredy` in Docker, otherwise the terminal it runs in. Type the code into the form together with the
 user name and a new password. A code is valid for 3 minutes, works once and stops working after five
 wrong tries, and the next one can only be asked for once those 3 minutes are over; every session of
-the account ends with the old password.
+the account ends with the old password. The account's passkey is removed with it, which also enables
+password sign-in again.
 
 > [!IMPORTANT]
 > Whoever can read Fredy's logs can reset any account with it, the admin included. Treat access
@@ -175,7 +198,7 @@ Hopefully, this answers a couple of the questions you might have.
 |---|---|
 | **Provider** 🌐 | A real-estate platform. You paste a search URL from the portal into Fredy, sorted by **date**. |
 | **Adapter** 📡 | A *kind* of connection Fredy can send through (Slack, Telegram, Email, ntfy, Discord ...). You never configure one on its own. |
-| **Channel** 🔔 | One filled-in adapter, e.g. "Telegram → family chat", saved once under **Settings → Notification channels** and reused in as many jobs as you like. |
+| **Channel** 🔔 | One filled-in adapter, e.g. "Telegram → family chat", saved once under **User Settings → Notification channels** and reused in as many jobs as you like. |
 | **Job** 📅 | Providers + channels: "search ImmoScout24 and Immowelt, send to Slack and Telegram". Runs at the interval set under **Administration → Execution**. |
 
 A job can hold as many channels as you want, including several of the same type, and every new
@@ -303,8 +326,8 @@ To connect Claude.ai or ChatGPT over OAuth, set Fredy's `baseUrl` to its public 
 `<baseUrl>/api/mcp` as a custom MCP server. Fredy advertises OAuth discovery metadata, dynamically
 registers the client, and asks you to sign in and approve read access. Access tokens expire after one
 hour and refresh automatically; existing MCP tokens keep working for local clients. Connected apps
-are listed under **Settings → Connections**, where access can be revoked at any time. Under
-**Settings → MCP server** you can switch the server off for your account, or turn single tools off.
+are listed under **User Settings → Connections**, where access can be revoked at any time. Under
+**User Settings → MCP server** you can switch the server off for your account, or turn single tools off.
 
 ------------------------------------------------------------------------
 

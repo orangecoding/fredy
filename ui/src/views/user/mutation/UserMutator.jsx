@@ -14,7 +14,8 @@ import SettingsSaveBar from '../../../components/settingsShell/SettingsSaveBar.j
 import { SegmentPart } from '../../../components/segment/SegmentPart';
 import { useActions, useSelector } from '../../../services/state/store';
 import { useCapsLock } from '../../../hooks/useCapsLock.js';
-import { useTranslation } from '../../../services/i18n/i18n.jsx';
+import { useLocale, useTranslation } from '../../../services/i18n/i18n.jsx';
+import { format } from '../../../services/time/timeService';
 import { useUnsavedWarning } from '../../../hooks/useUnsavedWarning.js';
 import { userProblems, problemOn } from '../../../services/users/userValidation.js';
 import { xhrGet, xhrPost, errorMessage } from '../../../services/xhr';
@@ -25,6 +26,7 @@ const { Title } = Typography;
 
 export default function UserMutator() {
   const t = useTranslation();
+  const locale = useLocale();
   const params = useParams();
   const navigate = useNavigate();
   const actions = useActions();
@@ -44,6 +46,11 @@ export default function UserMutator() {
    * empty one, which is what makes an untouched "New user" page count as unchanged.
    */
   const [loaded, setLoaded] = useState({ username: '', isAdmin: false });
+  /** The user's passkey as the server describes it, and how they sign in. Only on an edit. */
+  const [passkey, setPasskey] = useState(null);
+  const [signIn, setSignIn] = useState('password');
+  /** Removing the passkey waits for Save, like every other change on this form. */
+  const [removingPasskey, setRemovingPasskey] = useState(false);
 
   const { capsLockOn, trackCapsLock, clearCapsLock } = useCapsLock();
 
@@ -53,6 +60,12 @@ export default function UserMutator() {
   const capsHintId = useId();
 
   useEffect(() => {
+    // React Router keeps this form when only the user id in the address changes (history, a typed
+    // address). A removal marked, or a password typed, for one user must not be saved onto the next.
+    setPassword('');
+    setPassword2('');
+    setRemovingPasskey(false);
+    setSubmitted(false);
     async function init() {
       if (params.userId == null) return;
       try {
@@ -61,6 +74,8 @@ export default function UserMutator() {
         setUsername(user?.username || '');
         setIsAdmin(user?.isAdmin || false);
         setLoaded({ username: user?.username || '', isAdmin: user?.isAdmin || false });
+        setPasskey(user?.passkey ?? null);
+        setSignIn(user?.signIn ?? 'password');
         // The two password fields stay empty on purpose. The stored value is a hash and cannot be
         // read back, and since the route learned to treat an empty password on an edit as "keep the
         // one you have", empty is now a valid answer rather than a refused one.
@@ -77,7 +92,10 @@ export default function UserMutator() {
     init();
   }, [params.userId]);
 
-  const problems = userProblems({ username, password, password2, mode });
+  // Removing the passkey of somebody who locked password sign-in needs a new password along, or the
+  // account would have no way in left.
+  const passwordRequired = removingPasskey && signIn === 'passkey';
+  const problems = userProblems({ username, password, password2, mode, passwordRequired });
   const shown = submitted ? problems : [];
   const usernameProblem = problemOn(shown, 'username');
   const passwordProblem = problemOn(shown, 'password');
@@ -86,7 +104,11 @@ export default function UserMutator() {
   // A typed password always counts as a change, whichever mode this is: there is nothing to compare
   // it against, because what is stored is a hash and the field starts empty either way.
   const dirty =
-    username !== loaded.username || isAdmin !== loaded.isAdmin || password.length > 0 || password2.length > 0;
+    username !== loaded.username ||
+    isAdmin !== loaded.isAdmin ||
+    password.length > 0 ||
+    password2.length > 0 ||
+    removingPasskey;
 
   useUnsavedWarning(dirty);
 
@@ -95,6 +117,7 @@ export default function UserMutator() {
     setIsAdmin(loaded.isAdmin);
     setPassword('');
     setPassword2('');
+    setRemovingPasskey(false);
     setSubmitted(false);
   };
 
@@ -115,6 +138,7 @@ export default function UserMutator() {
         password,
         password2,
         isAdmin,
+        removePasskey: removingPasskey,
       });
       const editedSelf = mode === 'edit' && params.userId === currentUser?.userId;
       if (editedSelf) {
@@ -195,6 +219,58 @@ export default function UserMutator() {
           </AdminField>
         </SegmentPart>
 
+        {mode === 'edit' && passkey && (
+          <SegmentPart
+            name={t('users.mutation.sectionPasskey')}
+            helpText={t('users.mutation.passkeyHelp', { name: loaded.username })}
+            action={
+              <span className="settingsShell__cardFlag">
+                <span
+                  className={`settingsShell__cardFlagDot${signIn === 'passkey' ? '' : ' settingsShell__cardFlagDot--ok'}`}
+                  aria-hidden="true"
+                />
+                {signIn === 'passkey' ? t('users.signIn.passkey') : t('users.signIn.both')}
+              </span>
+            }
+          >
+            <dl className="userMutator__facts">
+              <div>
+                <dt>{t('users.mutation.passkeyWorksOn')}</dt>
+                <dd className="userMutator__host">{passkey.rpId}</dd>
+              </div>
+              <div>
+                <dt>{t('users.mutation.passkeyCreated')}</dt>
+                <dd>{format(passkey.createdAt, false, locale)}</dd>
+              </div>
+              <div>
+                <dt>{t('users.mutation.passkeyLastUsed')}</dt>
+                <dd>
+                  {passkey.lastUsedAt == null
+                    ? t('users.mutation.passkeyNeverUsed')
+                    : format(passkey.lastUsedAt, false, locale)}
+                </dd>
+              </div>
+            </dl>
+            {removingPasskey ? (
+              <div className="userMutator__passkeyRemoval">
+                <p className="settingsShell__helpWarning">
+                  <IconAlertTriangle size="small" />
+                  {signIn === 'passkey'
+                    ? t('users.mutation.passkeyRemovalLocked')
+                    : t('users.mutation.passkeyRemoval', { name: loaded.username })}
+                </p>
+                <Button theme="borderless" onClick={() => setRemovingPasskey(false)}>
+                  {t('users.mutation.passkeyUndo')}
+                </Button>
+              </div>
+            ) : (
+              <Button type="danger" onClick={() => setRemovingPasskey(true)}>
+                {t('users.mutation.passkeyRemove')}
+              </Button>
+            )}
+          </SegmentPart>
+        )}
+
         <SegmentPart
           name={t('users.mutation.sectionPassword')}
           // Two different sentences, because an empty field means two different things. On a new
@@ -203,7 +279,13 @@ export default function UserMutator() {
           // hidden behind a mark: "leave empty to keep the current one" is the instruction this
           // whole change exists for, and an administrator who does not read it goes on handing out
           // new passwords to change a role.
-          helpText={mode === 'edit' ? t('users.mutation.passwordHelpEdit') : t('users.mutation.passwordHelpNew')}
+          helpText={
+            passwordRequired
+              ? t('users.mutation.passwordHelpRequired')
+              : mode === 'edit'
+                ? t('users.mutation.passwordHelpEdit')
+                : t('users.mutation.passwordHelpNew')
+          }
         >
           <AdminField label={t('users.mutation.fieldNewPassword')} htmlFor={passwordId}>
             <Input

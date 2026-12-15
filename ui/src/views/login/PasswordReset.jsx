@@ -29,7 +29,8 @@ function resetErrorKey(status) {
 }
 
 /**
- * "Forgot password?" on the login panel.
+ * "Forgot password/passkey?" on the login panel. Setting a new password this way also removes
+ * the passkey, and with it the lock on password sign-in.
  *
  * Opening it asks Fredy to write a one-time code to its console (`POST /api/login/reset-code`).
  * Whoever can read that console types it back here with the user name and the new password. The

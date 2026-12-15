@@ -226,7 +226,24 @@
     margin-top: @space-1;
   }
 
-  /* "Forgot password?" under the login button, quieter than it. */
+  /* The line between the password form and the passkey button. */
+  &__or {
+    display: flex;
+    align-items: center;
+    gap: @space-3;
+    font-size: @text-xs;
+    color: @color-muted;
+
+    &::before,
+    &::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: @color-border;
+    }
+  }
+
+  /* "Forgot password/passkey?" under the login buttons, quieter than them. */
   &__forgot.semi-button {
     align-self: center;
     margin-top: -@space-2;

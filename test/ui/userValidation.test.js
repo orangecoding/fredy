@@ -43,6 +43,14 @@ describe('userValidation', () => {
     }
   });
 
+  // Removing the passkey of an account that locked password sign-in would leave it with no way in.
+  it('wants a password on an edit that has to set one', () => {
+    const problems = userProblems(complete({ mode: 'edit', password: '', password2: '', passwordRequired: true }));
+    expect(problems.map((problem) => problem.key)).toEqual(['passwordMissing']);
+    expect(problemOn(problems, 'password')).toBeDefined();
+    expect(userProblems(complete({ mode: 'edit', passwordRequired: true }))).toEqual([]);
+  });
+
   it('does not accept a name made of whitespace', () => {
     expect(canSaveUser(complete({ username: '   ' }))).toBe(false);
   });

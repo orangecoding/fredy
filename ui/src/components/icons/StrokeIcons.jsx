@@ -256,6 +256,13 @@ export const IconChip = (props) => (
   </Stroke>
 );
 
+export const IconKey = (props) => (
+  <Stroke {...props}>
+    <circle cx="8" cy="15" r="4" />
+    <path d="M10.85 12.15 19 4M15.5 7.5l2.5 2.5M13.5 9.5l2 2" />
+  </Stroke>
+);
+
 export const IconActivity = (props) => (
   <Stroke {...props}>
     <path d="M3 12h4l3-8 4 16 3-8h4" />

@@ -33,6 +33,9 @@ async function buildApp(fastifyOptions = {}) {
     getUser: vi.fn(),
     setLastLoginToNow: vi.fn(),
   }));
+  vi.doMock('../../lib/services/storage/passkeyStorage.js', () => ({
+    removePasskey: (userId) => state.removedPasskeys.push(userId),
+  }));
   vi.doMock('../../lib/services/storage/settingsStorage.js', () => ({
     getSettings: async () => ({ demoMode: state.demoMode }),
   }));
@@ -82,6 +85,7 @@ beforeEach(() => {
     trackPoi: vi.fn(async () => {}),
     users: [{ id: 'u-1', username: 'admin', isAdmin: true }],
     upserts: [],
+    removedPasskeys: [],
   };
   consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
@@ -228,6 +232,28 @@ describe('POST /reset-password', () => {
 
     expect(res.statusCode).toBe(200);
     expect(state.upserts).toEqual([{ userId: 'u-1', username: 'admin', password: 'n3w-secret', isAdmin: true }]);
+    await app.close();
+  });
+
+  // "Forgot password/passkey?" is the way back for somebody whose passkey is gone, so it removes
+  // the passkey and with it the lock on password sign-in, or the new password would be refused.
+  it('removes the passkey, and with it the lock on password sign-in', async () => {
+    const { app } = await buildApp();
+    await requestCode(app);
+
+    await resetPassword(app, { username: 'admin', password: 'n3w', password2: 'n3w', code: printedCode() });
+
+    expect(state.removedPasskeys).toEqual(['u-1']);
+    await app.close();
+  });
+
+  it('leaves the passkey alone when the code is wrong', async () => {
+    const { app } = await buildApp();
+    await requestCode(app);
+
+    await resetPassword(app, { username: 'admin', password: 'n3w', password2: 'n3w', code: 'AAAA-AAAA' });
+
+    expect(state.removedPasskeys).toEqual([]);
     await app.close();
   });
 

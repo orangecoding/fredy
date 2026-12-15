@@ -73,3 +73,37 @@
    pages use, which brings its own surface, border and spacing. What stood here was a row of two
    buttons at the left edge, without a rule, both at `size="small"` - including the primary action
    of the page - and always present whether or not there was anything to save. */
+
+/* Where the user's passkey works and when it was used, as on their own Sign-in page. */
+.userMutator__facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: @space-3;
+  margin: 0 0 @space-4;
+
+  dt {
+    font-size: @text-xs;
+    color: @color-muted;
+  }
+
+  dd {
+    margin: @space-1 0 0;
+    font-size: @text-sm;
+    color: @color-text;
+  }
+}
+
+.userMutator__host {
+  font-family: @font-mono;
+}
+
+.userMutator__passkeyRemoval {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: @space-3;
+
+  .settingsShell__helpWarning {
+    margin-top: 0;
+  }
+}

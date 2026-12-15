@@ -6,8 +6,9 @@
 import ScopeBadge from '../../components/scopeBadge/ScopeBadge.jsx';
 import SettingsShell from '../../components/settingsShell/SettingsShell.jsx';
 import { useTranslation } from '../../services/i18n/i18n.jsx';
+import { useSelector } from '../../services/state/store.js';
 import { SETTINGS_PAGE_ICONS } from './settingsPageIcons.js';
-import { USER_SETTINGS_PAGES } from './settingsPages.js';
+import { userSettingsPagesFor } from './settingsPages.js';
 
 /**
  * Settings that belong to whoever is looking at the page.
@@ -30,8 +31,10 @@ import { USER_SETTINGS_PAGES } from './settingsPages.js';
  */
 export default function SettingsLayout() {
   const t = useTranslation();
+  const demoMode = useSelector((state) => state.generalSettings.settings?.demoMode === true);
+  const isAdmin = useSelector((state) => state.user.currentUser?.isAdmin === true);
 
-  const tabs = USER_SETTINGS_PAGES.map((page) => ({
+  const tabs = userSettingsPagesFor({ demoMode, isAdmin }).map((page) => ({
     path: page.path,
     label: t(page.labelKey),
     icon: SETTINGS_PAGE_ICONS[page.icon],

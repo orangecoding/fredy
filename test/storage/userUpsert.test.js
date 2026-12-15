@@ -112,6 +112,23 @@ describe('userStorage.upsertUser', () => {
       expect(sessionsLeft()).toEqual(['admin-laptop', 'kim-laptop']);
     });
 
+    // A sign-in regenerates the session: @fastify/session keeps the row's sid and gives the session a
+    // new id, which it records as the row's generation. `request.session.sessionId` is that new id,
+    // never the sid, so a session that signed in normally has to be found by its generation.
+    it('keeps the session the change was made from after that session signed in', async () => {
+      db.prepare(`UPDATE sessions SET data = ? WHERE sid = 'kim-laptop'`).run(
+        JSON.stringify({ __fastifySessionMetadata: { generation: 'kim-laptop-signed-in' } }),
+      );
+      await userStorage.upsertUser({
+        userId: id,
+        username: 'kim',
+        password: 'new',
+        isAdmin: false,
+        keepSessionId: 'kim-laptop-signed-in',
+      });
+      expect(sessionsLeft()).toEqual(['admin-laptop', 'kim-laptop']);
+    });
+
     it('leaves the sessions alone when the password stays', async () => {
       await userStorage.upsertUser({ userId: id, username: 'kim', password: '', isAdmin: true });
       expect(sessionsLeft()).toEqual(['admin-laptop', 'kim-laptop', 'kim-phone']);

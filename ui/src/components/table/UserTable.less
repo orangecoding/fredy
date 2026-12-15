@@ -33,6 +33,19 @@
     line-height: 1;
   }
 
+  // How the user signs in. Quiet unless password sign-in is locked, which is the one an admin has to
+  // know about before handing out a new password.
+  &__signIn {
+    font-size: @text-sm;
+    color: @color-muted;
+    white-space: nowrap;
+
+    &--passkey {
+      color: @color-text;
+      font-weight: @weight-medium;
+    }
+  }
+
   // A line of its own under the name, not a column: 71 characters made the table row three times
   // as tall, for a value that is copied once.
   //
