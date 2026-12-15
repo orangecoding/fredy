@@ -13,10 +13,33 @@
  */
 
 const URL = '/api/jobs/events';
+const CLOSED = 2;
+const REOPEN_MS = 5000;
 
 /** @type {EventSource|null} */
 let source = null;
-let subscribers = 0;
+/** Every listener, by event, so a stream opened again gets them all. @type {Map<string, Set<Function>>} */
+const listeners = new Map();
+
+/**
+ * @param {() => EventSource} open
+ * @returns {EventSource}
+ */
+function connect(open) {
+  const stream = open();
+  for (const [event, handlers] of listeners) {
+    for (const handler of handlers) stream.addEventListener(event, handler);
+  }
+  // The browser reconnects by itself after a network error, but gives up for good when a reconnect
+  // is answered with anything but a stream: a proxy's 502 or Fredy's 503 page while it restarts.
+  stream.onerror = () => {
+    if (stream.readyState !== CLOSED) return;
+    setTimeout(() => {
+      if (source === stream) source = connect(open);
+    }, REOPEN_MS);
+  };
+  return stream;
+}
 
 /**
  * Listen for one event type on the shared stream, opening it on first use.
@@ -27,23 +50,21 @@ let subscribers = 0;
  * @returns {() => void} Stops listening, and closes the stream once nobody listens any more.
  */
 export function subscribeJobEvents(event, handler, open = () => new EventSource(URL)) {
-  if (source == null) {
-    source = open();
-    // The browser reconnects on its own; an error here only means it is about to.
-    source.onerror = () => {};
-  }
-  const stream = source;
-  stream.addEventListener(event, handler);
-  subscribers += 1;
+  if (!listeners.has(event)) listeners.set(event, new Set());
+  listeners.get(event).add(handler);
+  if (source == null) source = connect(open);
+  else source.addEventListener(event, handler);
 
   let active = true;
   return () => {
     if (!active) return;
     active = false;
-    stream.removeEventListener(event, handler);
-    subscribers -= 1;
-    if (subscribers === 0 && source === stream) {
-      stream.close();
+    const handlers = listeners.get(event);
+    handlers.delete(handler);
+    if (handlers.size === 0) listeners.delete(event);
+    source?.removeEventListener(event, handler);
+    if (listeners.size === 0 && source != null) {
+      source.close();
       source = null;
     }
   };

@@ -9,7 +9,7 @@ Fredy is a self-hosted real estate finder for Germany. It scrapes German real es
 
 - Node.js >= 24.5 (the built-in proxy support for `http`/`https` agents, `proxyEnv`, arrived there), ESM-only (`"type": "module"`)
 - Default port: 9998, default login: admin / admin
-- SQLite via `better-sqlite3` (synchronous - all DB ops are sync; only network I/O is async)
+- SQLite (`better-sqlite3`) or PostgreSQL (`pg`), behind one async facade: every database call is awaited (see "The database: SQLite or PostgreSQL" below)
 
 ## Commands
 
@@ -33,6 +33,9 @@ TEST_MODE=offline npx vitest run test/provider/immoscout.test.js
 # Lint / Format (oxlint + oxfmt, from the oxc toolchain)
 yarn lint && yarn lint:fix
 yarn format && yarn format:check
+
+# The suite against PostgreSQL as well (any server you may create databases on)
+TEST_PG_URL=postgres://postgres:postgres@localhost:5432/postgres TEST_MODE=offline npx vitest run
 
 # DB migrations
 yarn migratedb
@@ -146,8 +149,8 @@ An adapter *configuration* is separate from the adapter itself: it is a row in `
 | SSE broker | `lib/services/sse/sse-broker.js` | Per-userId `Set<ServerResponse>`; heartbeat every 25s; pushes job status to UI |
 | Similarity cache | `lib/services/similarity-check/` | Per-job dedup, refreshed hourly. Two tiers: an exact SHA-256 over `jobId\|title\|price\|address`, then `listingFingerprint.js`, which matches the same flat across *different* providers on living space, rooms and location. Portals never agree on the headline, the address format, or what "price" means, so the hash tier alone never fired across providers. Holds only listings still on the market (not hidden, `is_active` not 0): `deactivateListings` evicts, `reactivateListings` adds back, and hard deletes skip rows the cache does not hold. An inactive row left in there swallowed the same flat re-listed on another portal. The pipeline hides duplicates with `hideAsDuplicates` (`listings.hidden_as_duplicate`), and deactivating a listing brings back the hidden copy that looked like it, unless another listing still online does too. Rows the user hid never come back this way |
 | Notification channels | `lib/services/storage/configuredAdapterStorage.js` | Saved adapter configurations (`configured_adapter`). Jobs store `[{configuredAdapterId}]`; `jobStorage` hydrates those back into `{id, name, fields}` on every read, so the pipeline never sees the indirection. Who may use vs. edit a channel: `lib/services/security/channelAccess.js` |
-| SqliteConnection | `lib/services/storage/SqliteConnection.js` | Singleton, WAL mode; `execute()`, `query()`, `withTransaction()` |
-| Migrations | `lib/services/storage/migrations/` | Numbered JS files each exporting `up(db)`; checksum-tracked in `schema_migrations` |
+| Database facade | `lib/services/storage/db.js` | One driver behind one async API: `query()`, `get()`, `execute()`, `iterate()`, `withTransaction()`, `dialect`. Drivers in `drivers/`, config in `dbConfig.js` |
+| Migrations | `lib/services/storage/migrations/` | Numbered JS files in `sql/` each exporting `up(tx)`; checksum-tracked in `schema_migrations`. 0 to 63 are SQLite-only, PostgreSQL starts from `pg/baseline.js`, 64 on run on both |
 | Extractor | `lib/services/extractor/` | Orchestrates Puppeteer + Cheerio; shared browser instance per job |
 | Browser engine | `lib/services/extractor/puppeteerExtractor.js` | The local stealth Chromium is Clearcote's open build (no key, any number of browsers), driven through `serve()` + `puppeteer.connect` in `launchClearcote`. `persona()` seeds a new machine per launch everywhere but Linux arm64, which runs pass-through (`fingerprint: 'off'`): the SDK's seeded Linux persona claims x86, and DataDome sees through that on an ARM CPU. The SDK picks the build for the platform (linux-x64, linux-arm64, win32-x64, darwin-arm64) and `download()` at startup (`index.js`) verifies and heals the install. No build for Intel Macs. The optional admin setting `browserCdpUrl` (Administration → Execution, validated by `validateRemoteCdpUrl` in `remoteCdpUrl.js` (shared by `generalSettingsRoute.js` and the launcher) and auto-redacted in `sys.txt`) connects Puppeteer to an external CDP browser (`http(s)://` or `ws(s)://`) with an isolated `BrowserContext` per run and automatic fallback to local Clearcote when unreachable; `createBrowserContext()` isolates cookies only, so every job, the alive-checker and the price tracker share the remote browser's fingerprint, locale and timezone instead of `getPreLaunchConfig()` + `persona()`. CloakBrowser was dropped: from 0.7 every user needs a licence key and a free one allows one browser at a time, and its last keyless build (146) is refused by DataDome |
 | Listing documents | `lib/services/storage/listingAttachmentsStorage.js` | Uploaded exposés (`listing_attachments`), bytes and all. Type and filename guards in `lib/services/listings/attachmentTypes.js`; routes in `lib/api/routes/listingAttachmentsRouter.js` |
@@ -212,6 +215,44 @@ persist, backups carry it, and the cascade disposes of it on every path a listin
 
 A manual detail refetch stores the gallery the detail page carried, which is how a listing found
 before galleries were kept gets one.
+
+### The database: SQLite or PostgreSQL
+
+`conf/config.json` decides: without a `database` block (or with `client: "sqlite"`) Fredy runs on
+SQLite in `sqlitepath`, with `client: "postgres"` on that server. `readDatabaseConfig` in
+`lib/services/storage/dbConfig.js` is the one reader of that block and the list of its fields.
+
+- **One facade, two drivers.** Storage modules import the default export of `db.js` and never know
+  which database is behind it. `sqliteDriver.js` wraps `better-sqlite3` (WAL), `postgresDriver.js` a
+  `pg` pool. Every call is async on both, so write `await db.get(...)` even where SQLite would not
+  need it. A transaction follows its async calls (AsyncLocalStorage): a storage function called inside
+  `withTransaction` joins it, and a nested one becomes a savepoint.
+- **Write the SQL once.** Placeholders stay as `@name` or `?`; the PostgreSQL driver numbers them
+  (`drivers/placeholders.js`). Where the two databases differ (JSON, string aggregation, case-blind
+  `LIKE`, ...) use the helpers in `sqlDialect.js` with `db.dialect`. `fredy_address_has_place` is a
+  JavaScript function registered on SQLite (`sqlFunctions.js`) and a SQL function on PostgreSQL
+  (`migrations/pg/baseline.js`).
+- **Migrations.** 0 to 63 were written for SQLite only and never run on PostgreSQL. An empty
+  PostgreSQL database gets `pg/baseline.js` instead (the schema those migrations leave, by hand) and
+  has them recorded as applied. From 64 on every migration runs on both: `up(tx)` gets the
+  transaction, `tx.dialect` says which database it is, and `test/storage/schemaParity.test.js` holds
+  both schemas against each other. Types follow what Fredy stores, not what SQLite declared (a
+  price or an area is `DOUBLE PRECISION`, a time or a flag `BIGINT`, bytes `BYTEA`).
+- **Tests.** The suite runs on SQLite in memory. With `TEST_PG_URL` set, the same suite runs on
+  PostgreSQL, every `createTestDb` in a fresh `fredy_test_*` database copied from a migrated template. `forEachDialect` from `test/helpers/testDb.js`
+  runs a describe block on both in one run: use it for tests whose SQL has to behave the same on
+  both. CI runs the suite once per database.
+- **Moving between them** is Administration, Database (`lib/api/routes/databaseRouter.js`):
+  `migration/checkTarget.js` checks the target, `migration/runMigration.js` runs the copy
+  (`copyDatabase.js`), compares row counts, switches the facade with `useDriver` and removes the
+  old data. `migration/maintenance.js` holds writes, jobs and crons meanwhile, `databaseLock.js` lets
+  only one of migration, backup or restore run at a time, and the marker file (`migration/marker.js`)
+  lets a killed run be found and cleaned up again, and tells the standalone MCP server
+  (`lib/mcp/stdio.js`) to keep out.
+- **Startup on PostgreSQL** (`storage/startup.js`): while the server is away Fredy retries every 10 s
+  and answers every page with a status page. It never starts on an empty PostgreSQL database while
+  `listings.db` in `sqlitepath` still holds data.
+- **Backups** stay SQLite files in the zip on both databases, so a backup restores into either.
 
 ### Frontend
 
@@ -367,7 +408,7 @@ One WebAuthn passkey per user (`user_passkey`, keyed by `user_id`), through `@si
 - **Copyright header** required on all `.js` files - enforced by `lint-staged` pre-commit hook via `copyright.js`
 - **`NoNewListingsWarning`** (`lib/errors.js`) is used as control flow to short-circuit the pipeline (not an error)
 - **Test fixtures** in `test/testFixtures/` - HTML/JSON snapshots per provider; `TEST_MODE=offline` mocks `puppeteerExtractor` and global `fetch` via `test/offlineFixtures.js`. A provider with a fixture module in `tools/testFixtures/providers/` (funda, pararius, kamernet) owns both halves of its fixtures: `record` (what `yarn test:download-fixtures` saves) and `route(url, emptyPage)` (which recording answers a url, and `emptyPage` past the end of a search where the portal really answers an empty one; Funda instead serves its last page, so every Funda result page gets the recording). Offline `fetch` still only answers the hosts in `FETCHED_PAGE_HOSTS`, so a browser-only portal stays blocked there. New providers should add one rather than special cases in the recorder or the offline mocks
-- **`conf/config.json`** is the only runtime config file; created with defaults if missing
+- **`conf/config.json`** is the only runtime config file; created with defaults if missing, written with mode 0600 because it can hold the PostgreSQL password
 
 ## Coding
 - After building the task, run the linter

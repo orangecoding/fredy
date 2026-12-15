@@ -24,6 +24,8 @@ const STORED_SETTINGS = {
   session_secret: 'super-secret-signing-key',
   proxyAuthSecret: 'shared-with-the-proxy',
   web_push_vapid: { publicKey: 'public-vapid-key', privateKey: 'private-vapid-key' },
+  databaseChoiceMade: true,
+  databaseLastMigration: { at: '2026-12-15T20:00:00.000Z', direction: 'to-postgres', rows: 12, removed: [] },
 };
 
 const settingsRows = Object.entries(STORED_SETTINGS).map(([name, value]) => ({
@@ -31,12 +33,15 @@ const settingsRows = Object.entries(STORED_SETTINGS).map(([name, value]) => ({
   value: JSON.stringify(value),
 }));
 
-vi.mock('../../lib/services/storage/SqliteConnection.js', () => ({
-  default: { query: () => settingsRows, execute: () => ({ changes: 1 }) },
+vi.mock('../../lib/services/storage/db.js', () => ({
+  default: { query: async () => settingsRows, execute: async () => ({ changes: 1, rows: [] }) },
 }));
 vi.mock('../../lib/utils.js', async (importOriginal) => ({
   ...(await importOriginal()),
-  readConfigFromStorage: async () => ({ sqlitepath: '/db' }),
+  readConfigFromStorage: async () => ({
+    sqlitepath: '/db',
+    database: { client: 'postgres', host: 'db.lan', name: 'fredy', user: 'fredy', password: 'pg-secret-pw' },
+  }),
 }));
 
 const { getSettings, getPublicSettings } = await import('../../lib/services/storage/settingsStorage.js');
@@ -57,14 +62,40 @@ describe('settings exposure', () => {
     it('keeps every non-secret setting', async () => {
       const published = await getPublicSettings();
       for (const name of Object.keys(STORED_SETTINGS)) {
-        if (['session_secret', 'proxyAuthSecret', 'web_push_vapid'].includes(name)) continue;
+        if (
+          [
+            'session_secret',
+            'proxyAuthSecret',
+            'web_push_vapid',
+            'databaseChoiceMade',
+            'databaseLastMigration',
+          ].includes(name)
+        ) {
+          continue;
+        }
         expect(published[name]).toEqual(STORED_SETTINGS[name]);
       }
+    });
+
+    // Bookkeeping of the database choice and the last migration; the Database page reads the latter itself.
+    it('drops the settings that only keep track of the database', async () => {
+      const published = await getPublicSettings();
+      expect(published).not.toHaveProperty('databaseChoiceMade');
+      expect(published).not.toHaveProperty('databaseLastMigration');
     });
 
     it('leaves getSettings untouched, so server-side callers still see the secret', async () => {
       const internal = await getSettings();
       expect(internal.session_secret).toBe('super-secret-signing-key');
+    });
+
+    // The settings travel far: the admin settings answer, the debug bundle. The database block of
+    // conf/config.json holds the PostgreSQL password and is read where it is needed instead.
+    it('never takes the database block of the config in', async () => {
+      const internal = await getSettings();
+      expect(internal).not.toHaveProperty('database');
+      expect(JSON.stringify(internal)).not.toContain('pg-secret-pw');
+      expect(JSON.stringify(await getPublicSettings())).not.toContain('pg-secret-pw');
     });
 
     it('returns a copy, so a caller cannot mutate the settings cache', async () => {
@@ -82,8 +113,8 @@ describe('settings exposure', () => {
      */
     async function loadGetHandler(isAdmin) {
       vi.resetModules();
-      vi.doMock('../../lib/services/storage/SqliteConnection.js', () => ({
-        default: { query: () => settingsRows, execute: () => ({ changes: 1 }) },
+      vi.doMock('../../lib/services/storage/db.js', () => ({
+        default: { query: async () => settingsRows, execute: async () => ({ changes: 1, rows: [] }) },
       }));
       vi.doMock('../../lib/utils.js', async (importOriginal) => ({
         ...(await importOriginal()),

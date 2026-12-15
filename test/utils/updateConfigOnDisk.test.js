@@ -73,6 +73,19 @@ describe('updateConfigOnDisk', () => {
     expect(fs.readFileSync(configPath, 'utf8')).toContain('\n  "sqlitepath"');
   });
 
+  // The file can hold the PostgreSQL password, so only the user Fredy runs as may read it.
+  it('creates the file readable by its owner only', () => {
+    updateConfigOnDisk({ sqlitepath: '/fresh' }, configPath);
+    expect(fs.statSync(configPath).mode & 0o777).toBe(0o600);
+  });
+
+  it('takes away what others could read of an existing file', () => {
+    fs.writeFileSync(configPath, JSON.stringify({ sqlitepath: '/db' }), { mode: 0o644 });
+    fs.chmodSync(configPath, 0o644);
+    updateConfigOnDisk({ sqlitepath: '/db2' }, configPath);
+    expect(fs.statSync(configPath).mode & 0o777).toBe(0o600);
+  });
+
   it('defaults to the real config file', () => {
     expect(configFilePath().endsWith(path.join('conf', 'config.json'))).toBe(true);
     expect(path.isAbsolute(configFilePath())).toBe(true);

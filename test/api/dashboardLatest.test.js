@@ -5,6 +5,7 @@
 
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
+import { facadeModuleFor, facadeOver } from '../helpers/testDb.js';
 
 /**
  * The two reads behind the dashboard's "what came in" panels. Both interpolate their own LIMIT and
@@ -14,13 +15,6 @@ import Database from 'better-sqlite3';
 
 let db;
 
-vi.mock('../../lib/services/storage/SqliteConnection.js', () => ({
-  default: {
-    query: (sql, params) => db.prepare(sql).all(params ?? {}),
-    execute: (sql, params) => db.prepare(sql).run(params ?? {}),
-    withTransaction: (fn) => db.transaction(fn)(db),
-  },
-}));
 vi.mock('../../lib/services/similarity-check/similarityCache.js', () => ({ removeEntry: vi.fn() }));
 
 /** Midday, so shifting by whole days never crosses a boundary by accident. */
@@ -39,6 +33,7 @@ describe('the dashboard listing reads', () => {
 
   beforeEach(async () => {
     db = new Database(':memory:');
+    await facadeOver(db);
     db.exec(`
       CREATE TABLE listings (
         id TEXT PRIMARY KEY,
@@ -96,68 +91,72 @@ describe('the dashboard listing reads', () => {
     };
 
     vi.resetModules();
+    vi.doMock(
+      '../../lib/services/storage/db.js',
+      facadeModuleFor(() => db),
+    );
     listingsStorage = await import('../../lib/services/storage/listingsStorage.js');
   });
 
   afterEach(() => db.close());
 
   describe('getLatestListingsForJobIds', () => {
-    const latest = (jobIds, limit) => listingsStorage.getLatestListingsForJobIds(jobIds, limit);
+    const latest = async (jobIds, limit) => await listingsStorage.getLatestListingsForJobIds(jobIds, limit);
 
-    it('returns the newest first, because the panel answers "what came in"', () => {
+    it('returns the newest first, because the panel answers "what came in"', async () => {
       const oldest = addListing({ createdAt: daysAgo(5) });
       const middle = addListing({ createdAt: daysAgo(2) });
       const newest = addListing({ createdAt: daysAgo(0) });
 
-      expect(latest(['job-1']).map((row) => row.id)).toEqual([newest, middle, oldest]);
+      expect((await latest(['job-1'])).map((row) => row.id)).toEqual([newest, middle, oldest]);
     });
 
-    it('leaves out an inactive listing, which is already gone', () => {
+    it('leaves out an inactive listing, which is already gone', async () => {
       const active = addListing({ createdAt: daysAgo(3) });
       addListing({ createdAt: daysAgo(1), isActive: 0 });
 
-      expect(latest(['job-1']).map((row) => row.id)).toEqual([active]);
+      expect((await latest(['job-1'])).map((row) => row.id)).toEqual([active]);
     });
 
-    it('leaves out a soft-deleted listing, which the user no longer sees', () => {
+    it('leaves out a soft-deleted listing, which the user no longer sees', async () => {
       const kept = addListing({ createdAt: daysAgo(3) });
       addListing({ createdAt: daysAgo(1), manuallyDeleted: 1 });
 
-      expect(latest(['job-1']).map((row) => row.id)).toEqual([kept]);
+      expect((await latest(['job-1'])).map((row) => row.id)).toEqual([kept]);
     });
 
-    it('reads only the jobs it was given', () => {
+    it('reads only the jobs it was given', async () => {
       const mine = addListing({ jobId: 'job-1' });
       addListing({ jobId: 'other' });
 
-      expect(latest(['job-1']).map((row) => row.id)).toEqual([mine]);
+      expect((await latest(['job-1'])).map((row) => row.id)).toEqual([mine]);
     });
 
-    it('returns nothing without querying when there is no job to read', () => {
+    it('returns nothing without querying when there is no job to read', async () => {
       addListing({});
-      expect(latest([])).toEqual([]);
-      expect(latest(null)).toEqual([]);
+      expect(await latest([])).toEqual([]);
+      expect(await latest(null)).toEqual([]);
     });
 
-    it('honours a limit inside the allowed range', () => {
+    it('honours a limit inside the allowed range', async () => {
       for (let i = 0; i < 5; i++) {
         addListing({ createdAt: daysAgo(i) });
       }
-      expect(latest(['job-1'], 3)).toHaveLength(3);
+      expect(await latest(['job-1'], 3)).toHaveLength(3);
     });
 
-    it('falls back to four, one row of photo cards, for a limit that is not a whole number in range', () => {
+    it('falls back to four, one row of photo cards, for a limit that is not a whole number in range', async () => {
       for (let i = 0; i < 12; i++) {
         addListing({ createdAt: daysAgo(i) });
       }
       for (const limit of [0, -1, 999, '8', 8.5, null, undefined, NaN]) {
-        expect(latest(['job-1'], limit), `limit ${String(limit)}`).toHaveLength(4);
+        expect(await latest(['job-1'], limit), `limit ${String(limit)}`).toHaveLength(4);
       }
     });
 
-    it('carries the columns the panel renders', () => {
+    it('carries the columns the panel renders', async () => {
       addListing({ title: 'Altbau mit Balkon' });
-      const [row] = latest(['job-1']);
+      const [row] = await latest(['job-1']);
 
       expect(Object.keys(row).sort()).toEqual(
         [
@@ -189,20 +188,20 @@ describe('the dashboard listing reads', () => {
   });
 
   describe('getListingActivityPerJob', () => {
-    const activity = (jobIds, days) => listingsStorage.getListingActivityPerJob(jobIds, days, NOW);
+    const activity = async (jobIds, days) => await listingsStorage.getListingActivityPerJob(jobIds, days, NOW);
 
-    it('gives a job that found nothing a full series of zeroes rather than no row at all', () => {
-      const result = activity(['quiet-job']);
+    it('gives a job that found nothing a full series of zeroes rather than no row at all', async () => {
+      const result = await activity(['quiet-job']);
 
       expect(result['quiet-job']).toEqual({ perDay: [0, 0, 0, 0, 0, 0, 0], total: 0 });
     });
 
-    it('reports exactly seven days, the last of them today', () => {
+    it('reports exactly seven days, the last of them today', async () => {
       addListing({ createdAt: daysAgo(0) });
       addListing({ createdAt: daysAgo(6) });
       addListing({ createdAt: daysAgo(7) });
 
-      const { perDay, total } = activity(['job-1'])['job-1'];
+      const { perDay, total } = (await activity(['job-1']))['job-1'];
 
       expect(perDay).toHaveLength(7);
       expect(perDay.at(-1)).toBe(1);
@@ -210,13 +209,13 @@ describe('the dashboard listing reads', () => {
       expect(total).toBe(2);
     });
 
-    it('counts each job on its own', () => {
+    it('counts each job on its own', async () => {
       addListing({ jobId: 'job-1', createdAt: daysAgo(0) });
       addListing({ jobId: 'job-1', createdAt: daysAgo(0) });
       addListing({ jobId: 'job-2', createdAt: daysAgo(1) });
       addListing({ jobId: 'not-asked-for', createdAt: daysAgo(1) });
 
-      const result = activity(['job-1', 'job-2']);
+      const result = await activity(['job-1', 'job-2']);
 
       expect(Object.keys(result).sort()).toEqual(['job-1', 'job-2']);
       expect(result['job-1'].perDay.at(-1)).toBe(2);
@@ -224,23 +223,23 @@ describe('the dashboard listing reads', () => {
       expect(result['job-1'].total).toBe(2);
     });
 
-    it('ignores soft-deleted listings', () => {
+    it('ignores soft-deleted listings', async () => {
       addListing({ createdAt: daysAgo(1) });
       addListing({ createdAt: daysAgo(1), manuallyDeleted: 1 });
 
-      expect(activity(['job-1'])['job-1'].total).toBe(1);
+      expect((await activity(['job-1']))['job-1'].total).toBe(1);
     });
 
-    it('returns nothing without querying when there is no job to read', () => {
+    it('returns nothing without querying when there is no job to read', async () => {
       addListing({});
-      expect(activity([])).toEqual({});
-      expect(activity(null)).toEqual({});
+      expect(await activity([])).toEqual({});
+      expect(await activity(null)).toEqual({});
     });
 
-    it('honours a different span and falls back to seven for a nonsensical one', () => {
-      expect(activity(['job-1'], 14)['job-1'].perDay).toHaveLength(14);
-      expect(activity(['job-1'], 0)['job-1'].perDay).toHaveLength(7);
-      expect(activity(['job-1'], -3)['job-1'].perDay).toHaveLength(7);
+    it('honours a different span and falls back to seven for a nonsensical one', async () => {
+      expect((await activity(['job-1'], 14))['job-1'].perDay).toHaveLength(14);
+      expect((await activity(['job-1'], 0))['job-1'].perDay).toHaveLength(7);
+      expect((await activity(['job-1'], -3))['job-1'].perDay).toHaveLength(7);
     });
   });
 });

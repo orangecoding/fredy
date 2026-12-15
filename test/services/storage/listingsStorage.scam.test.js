@@ -3,8 +3,7 @@
  * Licensed under Apache-2.0 with Commons Clause and Attribution/Naming Clause
  */
 
-import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
-import Database from 'better-sqlite3';
+import { vi, describe, it, expect, beforeEach } from 'vitest';
 
 import { scamVerdict } from '../../../lib/services/listings/scamSignals.js';
 
@@ -20,121 +19,79 @@ describe('scam signals and overrides in the listings table', () => {
   let listingsStorage;
 
   beforeEach(async () => {
-    db = new Database(':memory:');
-    db.exec(`
-      CREATE TABLE jobs (
-        id TEXT PRIMARY KEY,
-        deal_type TEXT
-      );
-      CREATE TABLE listings (
-        id TEXT PRIMARY KEY,
-        hash TEXT,
-        provider TEXT,
-        job_id TEXT,
-        price REAL,
-        currency TEXT NOT NULL DEFAULT 'EUR',
-        charges_included INTEGER,
-        charges REAL,
-        size REAL,
-        rooms REAL,
-        build_year INTEGER,
-        energy_class TEXT,
-        title TEXT,
-        image_url TEXT,
-        description TEXT,
-        address TEXT,
-        link TEXT,
-        created_at INTEGER,
-        is_active INTEGER,
-        latitude REAL,
-        longitude REAL,
-        published_at INTEGER,
-        price_per_sqm REAL,
-        added_manually INTEGER NOT NULL DEFAULT 0,
-        market_median_sqm REAL,
-        market_sample_size INTEGER,
-        market_radius_km REAL,
-        manually_deleted INTEGER DEFAULT 0,
-        scam_signals TEXT,
-        scam_override TEXT,
-        UNIQUE (job_id, hash)
-      );
-    `);
-    db.prepare(`INSERT INTO jobs (id, deal_type) VALUES ('job-1', 'rent')`).run();
-
     vi.resetModules();
-    vi.doMock('../../../lib/services/storage/SqliteConnection.js', () => ({
-      default: {
-        getConnection: () => db,
-        query: (sql, params) => db.prepare(sql).all(params),
-        execute: (sql, params) => db.prepare(sql).run(params),
-        withTransaction: (callback) => db.transaction(() => callback(db))(),
-      },
-    }));
+    const { addUsers, createTestDb } = await import('../../helpers/testDb.js');
+    db = await createTestDb();
+    await addUsers('job-owner');
+    await db.execute(`INSERT INTO jobs (user_id, id, deal_type) VALUES ('job-owner', 'job-1', 'rent')`);
+
     vi.doMock('../../../lib/services/similarity-check/similarityCache.js', () => ({ removeEntry: vi.fn() }));
     listingsStorage = await import('../../../lib/services/storage/listingsStorage.js');
   });
 
-  afterEach(() => db.close());
+  const addListing = async (id, { title = 'Wohnung', description = null, override = null } = {}) =>
+    await db.execute(
+      `INSERT INTO listings (id, job_id, title, description, scam_override) VALUES (?, 'job-1', ?, ?, ?)`,
+      [id, title, description, override],
+    );
 
-  const addListing = (id, { title = 'Wohnung', description = null, override = null } = {}) =>
-    db
-      .prepare(`INSERT INTO listings (id, job_id, title, description, scam_override) VALUES (?, 'job-1', ?, ?, ?)`)
-      .run(id, title, description, override);
+  const rowOf = async (id) => await db.get(`SELECT * FROM listings WHERE id = ?`, [id]);
 
-  const rowOf = (id) => db.prepare(`SELECT * FROM listings WHERE id = ?`).get(id);
+  it('stores what it found as JSON', async () => {
+    await addListing('a', { description: 'Zahlung per Western Union bitte.' });
 
-  it('stores what it found as JSON', () => {
-    addListing('a', { description: 'Zahlung per Western Union bitte.' });
+    await listingsStorage.applyScamSignals([
+      { id: 'a', title: 'Wohnung', description: 'Zahlung per Western Union bitte.' },
+    ]);
 
-    listingsStorage.applyScamSignals([{ id: 'a', title: 'Wohnung', description: 'Zahlung per Western Union bitte.' }]);
-
-    expect(JSON.parse(rowOf('a').scam_signals)).toEqual(['moneyTransferService']);
+    expect(JSON.parse((await rowOf('a')).scam_signals)).toEqual(['moneyTransferService']);
   });
 
-  it('leaves the column empty when nothing fired, rather than storing an empty array', () => {
-    addListing('a', { description: 'Helle Wohnung mit Balkon.' });
+  it('leaves the column empty when nothing fired, rather than storing an empty array', async () => {
+    await addListing('a', { description: 'Helle Wohnung mit Balkon.' });
 
-    listingsStorage.applyScamSignals([{ id: 'a', title: 'Wohnung', description: 'Helle Wohnung mit Balkon.' }]);
+    await listingsStorage.applyScamSignals([{ id: 'a', title: 'Wohnung', description: 'Helle Wohnung mit Balkon.' }]);
 
-    expect(rowOf('a').scam_signals).toBeNull();
+    expect((await rowOf('a')).scam_signals).toBeNull();
   });
 
-  it('never touches what the user decided', () => {
-    addListing('a', { description: 'Zahlung per Western Union bitte.', override: 'safe' });
+  it('never touches what the user decided', async () => {
+    await addListing('a', { description: 'Zahlung per Western Union bitte.', override: 'safe' });
 
-    listingsStorage.applyScamSignals([{ id: 'a', title: 'Wohnung', description: 'Zahlung per Western Union bitte.' }]);
+    await listingsStorage.applyScamSignals([
+      { id: 'a', title: 'Wohnung', description: 'Zahlung per Western Union bitte.' },
+    ]);
 
-    expect(rowOf('a').scam_override).toBe('safe');
-    expect(JSON.parse(rowOf('a').scam_signals)).toEqual(['moneyTransferService']);
+    expect((await rowOf('a')).scam_override).toBe('safe');
+    expect(JSON.parse((await rowOf('a')).scam_signals)).toEqual(['moneyTransferService']);
   });
 
-  it('stores and clears an override', () => {
-    addListing('a');
+  it('stores and clears an override', async () => {
+    await addListing('a');
 
-    expect(listingsStorage.setListingScamOverride('a', 'scam')).toBe(1);
-    expect(rowOf('a').scam_override).toBe('scam');
+    expect(await listingsStorage.setListingScamOverride('a', 'scam')).toBe(1);
+    expect((await rowOf('a')).scam_override).toBe('scam');
 
-    expect(listingsStorage.setListingScamOverride('a', 'safe')).toBe(1);
-    expect(rowOf('a').scam_override).toBe('safe');
+    expect(await listingsStorage.setListingScamOverride('a', 'safe')).toBe(1);
+    expect((await rowOf('a')).scam_override).toBe('safe');
 
     // Null is a third answer: it hands the listing back to the detector.
-    expect(listingsStorage.setListingScamOverride('a', null)).toBe(1);
-    expect(rowOf('a').scam_override).toBeNull();
+    expect(await listingsStorage.setListingScamOverride('a', null)).toBe(1);
+    expect((await rowOf('a')).scam_override).toBeNull();
   });
 
-  it('refuses an override it does not know', () => {
-    addListing('a');
-    expect(() => listingsStorage.setListingScamOverride('a', 'probably')).toThrow(/Invalid scam override/);
-    expect(rowOf('a').scam_override).toBeNull();
+  it('refuses an override it does not know', async () => {
+    await addListing('a');
+    await expect(listingsStorage.setListingScamOverride('a', 'probably')).rejects.toThrow(/Invalid scam override/);
+    expect((await rowOf('a')).scam_override).toBeNull();
   });
 
-  it('reports nothing changed for a listing that does not exist', () => {
-    expect(listingsStorage.setListingScamOverride('nope', 'scam')).toBe(0);
-    expect(listingsStorage.setListingScamOverride('', 'scam')).toBe(0);
+  it('reports nothing changed for a listing that does not exist', async () => {
+    expect(await listingsStorage.setListingScamOverride('nope', 'scam')).toBe(0);
+    expect(await listingsStorage.setListingScamOverride('', 'scam')).toBe(0);
   });
 
-  it('sees the price signal on a listing that came through the pipeline, not just through a backfill', () => {
+  it('sees the price signal on a listing that came through the pipeline, not just through a backfill', async () => {
     // The whole chain, because the bug this guards against lived in the seam between its steps and
     // was invisible to every test that built the listing object by hand: `storeListings` wrote
     // `price_per_sqm` into the table but not back onto the object, `applyMarketBenchmark` attached
@@ -142,10 +99,11 @@ describe('scam signals and overrides in the listings table', () => {
     // undefined. The signal fired for everything the migration backfilled and for nothing found
     // afterwards, which is the shape of failure no unit test notices.
     for (let i = 0; i < 12; i++) {
-      db.prepare(
+      await db.execute(
         `INSERT INTO listings (id, hash, job_id, price, size, latitude, longitude, is_active, price_per_sqm, manually_deleted)
          VALUES (?, ?, 'job-1', 2000, 100, ?, ?, 1, 20, 0)`,
-      ).run(`neighbour-${i}`, `hash-${i}`, 52.5 + i * 0.0005, 13.4 + i * 0.0005);
+        [`neighbour-${i}`, `hash-${i}`, 52.5 + i * 0.0005, 13.4 + i * 0.0005],
+      );
     }
 
     // A quarter of what the neighbours cost, and nothing in the text to go with it.
@@ -165,25 +123,25 @@ describe('scam signals and overrides in the listings table', () => {
       },
     ];
 
-    listingsStorage.storeListings('job-1', 'provider-1', fresh);
-    listingsStorage.applyMarketBenchmark('job-1', fresh);
-    listingsStorage.applyScamSignals(fresh);
+    await listingsStorage.storeListings('job-1', 'provider-1', fresh);
+    await listingsStorage.applyMarketBenchmark('job-1', fresh);
+    await listingsStorage.applyScamSignals(fresh);
 
-    expect(JSON.parse(rowOf(fresh[0].id).scam_signals)).toEqual(['priceFarBelowMarket']);
+    expect(JSON.parse((await rowOf(fresh[0].id)).scam_signals)).toEqual(['priceFarBelowMarket']);
     // Weight two, so being cheap is noted and never enough to warn on its own. Finding cheap flats
     // is the point of the tool.
     expect(scamVerdict(['priceFarBelowMarket']).suspicious).toBe(false);
   });
 
-  it('withdraws a warning when a re-run finds nothing, having found something before', () => {
+  it('withdraws a warning when a re-run finds nothing, having found something before', async () => {
     // The description is the half most likely to change: a provider whose detail fetch failed the
     // first time round stores a truncated snippet, and the full text arrives later. A signal read
     // off the old text has to go when the new text no longer carries it.
-    addListing('a', { description: 'Zahlung per Western Union bitte.' });
-    listingsStorage.applyScamSignals([{ id: 'a', description: 'Zahlung per Western Union bitte.' }]);
-    expect(rowOf('a').scam_signals).not.toBeNull();
+    await addListing('a', { description: 'Zahlung per Western Union bitte.' });
+    await listingsStorage.applyScamSignals([{ id: 'a', description: 'Zahlung per Western Union bitte.' }]);
+    expect((await rowOf('a')).scam_signals).not.toBeNull();
 
-    listingsStorage.applyScamSignals([{ id: 'a', description: 'Helle Wohnung mit Balkon.' }]);
-    expect(rowOf('a').scam_signals).toBeNull();
+    await listingsStorage.applyScamSignals([{ id: 'a', description: 'Helle Wohnung mit Balkon.' }]);
+    expect((await rowOf('a')).scam_signals).toBeNull();
   });
 });

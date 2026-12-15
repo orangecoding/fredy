@@ -44,6 +44,11 @@ describe('refreshConfig', () => {
     expect(result).toEqual(DEFAULT_CONFIG);
   });
 
+  it('creates the config readable by its owner only', async () => {
+    await refreshConfig(configPath);
+    expect(fs.statSync(configPath).mode & 0o777).toBe(0o600);
+  });
+
   it('creates the containing directory when it is missing too', async () => {
     const nested = path.join(tempDir, 'conf', 'config.json');
     await refreshConfig(nested);

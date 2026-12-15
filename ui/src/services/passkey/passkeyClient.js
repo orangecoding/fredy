@@ -115,11 +115,12 @@ async function askBrowser(prompt) {
 }
 
 /**
- * Ask the browser to confirm with the stored passkey and return its answer.
+ * Ask the browser to confirm with the stored passkey and return its answer, for a request that
+ * wants the identity confirmed (a database migration sends it as `passkeyResponse`).
  *
  * @returns {Promise<Object>} `AuthenticationResponseJSON`.
  */
-async function confirmWithPasskey() {
+export async function confirmWithPasskey() {
   const { json: optionsJSON } = await xhrPost(`${BASE}/confirmation/options`);
   return askBrowser(() => startAuthentication({ optionsJSON }));
 }

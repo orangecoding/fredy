@@ -299,6 +299,13 @@ export const IconArchive = (props) => (
   </Stroke>
 );
 
+export const IconDatabase = (props) => (
+  <Stroke {...props}>
+    <ellipse cx="12" cy="5.5" rx="7" ry="2.5" />
+    <path d="M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5" />
+  </Stroke>
+);
+
 export const IconBug = (props) => (
   <Stroke {...props}>
     <rect x="7" y="8" width="10" height="12" rx="5" />

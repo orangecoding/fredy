@@ -26,6 +26,7 @@ import NewsModal from './components/news/NewsModal.jsx';
 import OnboardingTour from './components/tour/OnboardingTour.jsx';
 import inDevelopment from './services/developmentMode.js';
 import { I18nProvider, availableLanguages } from './services/i18n/i18n.jsx';
+import DbMigrationNotice from './components/maintenance/DbMigrationNotice.jsx';
 import DebugLoggingBanner from './components/debug/DebugLoggingBanner.jsx';
 import DemoBanner from './components/demo/DemoBanner.jsx';
 import { LEGACY_REDIRECTS } from './services/routes/legacyRedirects.js';
@@ -57,6 +58,7 @@ const ExecutionPage = lazy(() => import('./views/admin/pages/ExecutionPage'));
 const ConnectivityPage = lazy(() => import('./views/admin/pages/ConnectivityPage'));
 const RoutingPage = lazy(() => import('./views/admin/pages/RoutingPage.jsx'));
 const BackupPage = lazy(() => import('./views/admin/pages/BackupPage'));
+const DatabasePage = lazy(() => import('./views/admin/pages/DatabasePage'));
 const DebugPage = lazy(() => import('./views/admin/pages/DebugPage'));
 const Users = lazy(() => import('./views/user/Users'));
 const UserMutator = lazy(() => import('./views/user/mutation/UserMutator'));
@@ -231,12 +233,15 @@ export default function FredyApp() {
 
   const isAdmin = () => currentUser != null && currentUser.isAdmin;
   const { Sider, Content } = Layout;
-  // Never on a demo instance, and held back while the analytics question is still on screen.
-  const tourBlocked = settings.analyticsEnabled === null && !inDevelopment();
+  // Never on a demo instance, and held back while the analytics question or the first-run card
+  // asking where Fredy keeps its data is still on screen.
+  const tourBlocked =
+    (settings.analyticsEnabled === null && !inDevelopment()) || settings.database?.choicePending === true;
 
   return loading ? null : (
     <I18nProvider language={language ?? 'en'}>
       <LocaleProvider locale={semiLocale}>
+        <DbMigrationNotice />
         {needsLogin() ? (
           <Routes>
             <Route path="/login" element={<Login />} />
@@ -310,6 +315,7 @@ export default function FredyApp() {
                         <Route path="users/new" element={<UserMutator />} />
                         <Route path="users/edit/:userId" element={<UserMutator />} />
                         <Route path="backup" element={<BackupPage />} />
+                        <Route path="database" element={<DatabasePage />} />
                         <Route path="debug" element={<DebugPage />} />
                       </Route>
 

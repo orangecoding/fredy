@@ -7,7 +7,6 @@ import fs from 'fs';
 import { download as downloadClearcote } from 'clearcote';
 import { checkIfConfigIsAccessible, getProviders, refreshConfig } from './lib/utils.js';
 import * as similarityCache from './lib/services/similarity-check/similarityCache.js';
-import { runMigrations } from './lib/services/storage/migrations/migrate.js';
 import { ensureDemoUserExists, ensureAdminUserExists } from './lib/services/storage/userStorage.js';
 import { initTrackerCron } from './lib/services/crons/tracker-cron.js';
 import logger from './lib/services/logger.js';
@@ -15,7 +14,8 @@ import { reloadEnabledFromSettings } from './lib/services/debug/debugLogStorage.
 import { initActiveCheckerCron } from './lib/services/crons/listing-alive-cron.js';
 import { initGeocodingCron } from './lib/services/crons/geocoding-cron.js';
 import { getSettings } from './lib/services/storage/settingsStorage.js';
-import SqliteConnection, { computeDbPath } from './lib/services/storage/SqliteConnection.js';
+import { computeDbPath } from './lib/services/storage/db.js';
+import { openDatabase, startStatusServer } from './lib/services/storage/startup.js';
 import { initJobExecutionService } from './lib/services/jobs/jobExecutionService.js';
 import { removeObsoleteProviders } from './lib/services/providers/providerCleanup.js';
 import { seedDemo, warnOnDefaultAdminPassword } from './lib/services/demo/demoService.js';
@@ -37,10 +37,10 @@ logger.info('Checking Clearcote binary...');
 await downloadClearcote();
 logger.info('Clearcote binary ready.');
 
-// Configuration comes first, because everything below reads it - SqliteConnection.init() in
-// particular resolves the database directory from `sqlitepath`.
+// Configuration comes first, because everything below reads it - opening the database in
+// particular, which takes SQLite's folder (`sqlitepath`) or the PostgreSQL `database` block from it.
 //
-// This used to run one step later, after SqliteConnection.init(), which made a fresh Docker
+// This used to run one step later, after the database was opened, which made a fresh Docker
 // container unstartable: the image ships no conf/config.json (`.dockerignore` excludes `conf/`, the
 // Dockerfile only creates an empty /conf volume), so the very first read threw ENOENT and the
 // create-with-defaults below never got the chance to run. A source checkout has the file committed,
@@ -50,24 +50,36 @@ if (!(await checkIfConfigIsAccessible())) {
   process.exit(1);
 }
 
+let config;
 try {
-  await refreshConfig();
+  config = await refreshConfig();
 } catch (error) {
   logger.error(error.message, error.cause ?? error);
   process.exit(1);
 }
 
-await SqliteConnection.init();
+// PostgreSQL can be away when Fredy starts, so its port answers with a status page until the
+// database is open (see startup.js). SQLite opens at once and needs none.
+const statusServer = config.database?.client === 'postgres' ? await startStatusServer(config) : null;
 
-// Run DB migrations once at startup and block until finished. A failure here is fatal: continuing
-// would start the API and the schedulers against a schema that is missing the failed migration and
-// everything after it.
+// Open the database and run its migrations, blocking until finished. A failure here is fatal:
+// continuing would start the API and the schedulers against a schema that is missing the failed
+// migration and everything after it.
+let opened;
 try {
-  await runMigrations();
+  opened = await openDatabase({ config });
 } catch (err) {
-  logger.error('Database migration failed. Refusing to start.', err.cause ?? err);
+  logger.error('Fredy could not open its database. Refusing to start.', err.cause ?? err);
   process.exit(1);
 }
+if (opened.status === 'refused') {
+  // The status page says Fredy did not start, the log says why and what to do. Nothing else starts,
+  // so Fredy writes into no database it should not use; the listening status server keeps the
+  // process up and this await pending until Fredy is restarted. Without one (its port was taken)
+  // Node ends the process here, which starts nothing either.
+  await new Promise(() => {});
+}
+await statusServer?.close();
 
 const settings = await getSettings();
 
@@ -89,9 +101,9 @@ const providers = await getProviders();
 // A provider that was deleted from lib/provider still lives on in the DB (in the provider config
 // of existing jobs and in the listings it found). Those leftovers can never be scraped or
 // re-checked again, so they are pruned before anything starts working with jobs or listings.
-removeObsoleteProviders(providers);
+await removeObsoleteProviders(providers);
 
-similarityCache.initSimilarityCache();
+await similarityCache.initSimilarityCache();
 similarityCache.startSimilarityCacheReloader();
 
 //assuming interval is always in minutes
@@ -122,7 +134,7 @@ await initMcpOAuthCleanupCron();
 await initListingRetentionCron();
 // Runs on start as well: an onboarding tour abandoned while the process was down left example
 // listings in somebody's account, and nothing but this sweep will ever take them away.
-initTourCleanupCron();
+await initTourCleanupCron();
 // Schedules only. Unlike the others this one is never run on start: it renders a browser page per
 // listing, and a restart is the worst moment to begin doing that.
 initPriceTrackingCron();

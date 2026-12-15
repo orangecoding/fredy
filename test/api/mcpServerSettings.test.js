@@ -55,47 +55,47 @@ beforeEach(() => {
 });
 
 describe('the stored setting', () => {
-  it('means on, with every tool, for a user who never saved it', () => {
+  it('means on, with every tool, for a user who never saved it', async () => {
     // The server existed long before the switch did. Off by default would have cut off every client
     // connected before the upgrade.
-    expect(getMcpServerSettings('u1')).toEqual({ enabled: true, disabledTools: [] });
+    expect(await getMcpServerSettings('u1')).toEqual({ enabled: true, disabledTools: [] });
   });
 
-  it('reads back what was saved', () => {
+  it('reads back what was saved', async () => {
     storeSetting({ enabled: false, disabledTools: ['watch_listing'] });
-    expect(getMcpServerSettings('u1')).toEqual({ enabled: false, disabledTools: ['watch_listing'] });
+    expect(await getMcpServerSettings('u1')).toEqual({ enabled: false, disabledTools: ['watch_listing'] });
   });
 
-  it('ignores a malformed list rather than refusing every tool', () => {
+  it('ignores a malformed list rather than refusing every tool', async () => {
     storeSetting({ enabled: true, disabledTools: 'watch_listing' });
-    expect(getMcpServerSettings('u1').disabledTools).toEqual([]);
+    expect((await getMcpServerSettings('u1')).disabledTools).toEqual([]);
   });
 });
 
 describe('the tool call gate', () => {
   const extra = { authInfo: { userId: 'u1' } };
 
-  it('lets a call through while the server and the tool are on', () => {
-    expect(authenticateToolCall(extra, 'list_jobs')).toEqual({ user: { id: 'u1', isAdmin: false }, error: null });
+  it('lets a call through while the server and the tool are on', async () => {
+    expect(await authenticateToolCall(extra, 'list_jobs')).toEqual({ user: { id: 'u1', isAdmin: false }, error: null });
   });
 
-  it('refuses every tool while the server is off, and says where to turn it back on', () => {
+  it('refuses every tool while the server is off, and says where to turn it back on', async () => {
     storeSetting({ enabled: false, disabledTools: [] });
-    const { user, error } = authenticateToolCall(extra, 'list_jobs');
+    const { user, error } = await authenticateToolCall(extra, 'list_jobs');
     expect(user).toBeNull();
     expect(error).toContain('turned off');
     expect(error).toContain('Settings → MCP server');
   });
 
-  it('refuses only the tool that was turned off', () => {
+  it('refuses only the tool that was turned off', async () => {
     storeSetting({ enabled: true, disabledTools: ['get_listing'] });
-    expect(authenticateToolCall(extra, 'get_listing').error).toContain('get_listing');
-    expect(authenticateToolCall(extra, 'list_jobs').error).toBeNull();
+    expect((await authenticateToolCall(extra, 'get_listing')).error).toContain('get_listing');
+    expect((await authenticateToolCall(extra, 'list_jobs')).error).toBeNull();
   });
 
-  it('is what the write tools go through as well', () => {
+  it('is what the write tools go through as well', async () => {
     storeSetting({ enabled: true, disabledTools: ['watch_listing'] });
-    expect(mcpToolRefusal('u1', 'watch_listing')).toContain('watch_listing');
+    expect(await mcpToolRefusal('u1', 'watch_listing')).toContain('watch_listing');
   });
 });
 

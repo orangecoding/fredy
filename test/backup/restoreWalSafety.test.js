@@ -66,9 +66,9 @@ describe('restoreFromZip - WAL safety and cache invalidation', () => {
       listMigrationFiles: () => [{ id: 10 }],
       runMigrations: async () => {},
     }));
-    vi.doMock(path.join(ROOT, 'lib', 'services', 'storage', 'SqliteConnection.js'), () => ({
+    vi.doMock(path.join(ROOT, 'lib', 'services', 'storage', 'db.js'), () => ({
       default: {
-        getConnection: () => {
+        raw: () => {
           recorded.reopened += 1;
           return {
             backup: async () => {},

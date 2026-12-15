@@ -3,8 +3,7 @@
  * Licensed under Apache-2.0 with Commons Clause and Attribution/Naming Clause
  */
 
-import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
-import Database from 'better-sqlite3';
+import { vi, describe, it, expect, beforeEach } from 'vitest';
 
 /**
  * A listing the alive-checker took off the market must stop standing in for the flat. While it still
@@ -51,54 +50,21 @@ describe('inactive listings and the similarity cache', () => {
   };
 
   beforeEach(async () => {
-    db = new Database(':memory:');
-    db.exec(`
-      CREATE TABLE listings (
-        id TEXT PRIMARY KEY,
-        job_id TEXT,
-        provider TEXT,
-        title TEXT,
-        address TEXT,
-        price REAL,
-        charges_included INTEGER,
-        charges REAL,
-        size REAL,
-        rooms REAL,
-        description TEXT,
-        is_active INTEGER DEFAULT 1,
-        manually_deleted INTEGER DEFAULT 0,
-        inactive_since INTEGER,
-        active_check_failures INTEGER DEFAULT 0,
-        activity_is_manual INTEGER NOT NULL DEFAULT 0,
-        hidden_as_duplicate INTEGER NOT NULL DEFAULT 0
-      );
-      CREATE TABLE watch_list (id TEXT PRIMARY KEY, listing_id TEXT, user_id TEXT);
-      CREATE TABLE listing_attachments (id TEXT PRIMARY KEY, listing_id TEXT);
-    `);
-
     vi.resetModules();
-    vi.doMock('../../lib/services/storage/SqliteConnection.js', () => ({
-      default: {
-        getConnection: () => db,
-        query: (sql, params) => db.prepare(sql).all(params ?? []),
-        execute: (sql, params) => db.prepare(sql).run(params ?? []),
-        withTransaction: (callback) => db.transaction(() => callback(db))(),
-      },
-    }));
+    const { addJobs, createTestDb } = await import('../helpers/testDb.js');
+    db = await createTestDb();
+    await addJobs('job-1');
+
     listingsStorage = await import('../../lib/services/storage/listingsStorage.js');
     similarityCache = await import('../../lib/services/similarity-check/similarityCache.js');
   });
 
-  afterEach(() => db.close());
-
-  const addListing = (id, listing, { isActive = 1, deleted = 0, inactiveSince = null, duplicate = 0 } = {}) =>
-    db
-      .prepare(
-        `INSERT INTO listings (id, job_id, provider, title, address, price, size, rooms, description,
+  const addListing = async (id, listing, { isActive = 1, deleted = 0, inactiveSince = null, duplicate = 0 } = {}) =>
+    await db.execute(
+      `INSERT INTO listings (id, job_id, provider, title, address, price, size, rooms, description,
                                is_active, manually_deleted, inactive_since, hidden_as_duplicate)
          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      )
-      .run(
+      [
         id,
         'job-1',
         listing.provider,
@@ -112,64 +78,65 @@ describe('inactive listings and the similarity cache', () => {
         deleted,
         inactiveSince,
         duplicate,
-      );
+      ],
+    );
 
-  it('lets the flat back in from another portal once the first ad went offline', () => {
-    addListing('scout', scout);
-    similarityCache.initSimilarityCache();
+  it('lets the flat back in from another portal once the first ad went offline', async () => {
+    await addListing('scout', scout);
+    await similarityCache.initSimilarityCache();
 
-    listingsStorage.deactivateListings(['scout'], NOW);
-
-    expect(similarityCache.checkAndAddEntry(welt)).toBe(false);
-  });
-
-  it('leaves inactive listings out when it reloads', () => {
-    addListing('scout', scout, { isActive: 0, inactiveSince: NOW });
-    similarityCache.initSimilarityCache();
+    await listingsStorage.deactivateListings(['scout'], NOW);
 
     expect(similarityCache.checkAndAddEntry(welt)).toBe(false);
   });
 
-  it('keeps listings whose activity was never determined', () => {
+  it('leaves inactive listings out when it reloads', async () => {
+    await addListing('scout', scout, { isActive: 0, inactiveSince: NOW });
+    await similarityCache.initSimilarityCache();
+
+    expect(similarityCache.checkAndAddEntry(welt)).toBe(false);
+  });
+
+  it('keeps listings whose activity was never determined', async () => {
     // NULL is "never checked", not "gone". The flat is still on the market as far as Fredy knows.
-    addListing('scout', scout, { isActive: null });
-    similarityCache.initSimilarityCache();
+    await addListing('scout', scout, { isActive: null });
+    await similarityCache.initSimilarityCache();
 
     expect(similarityCache.checkAndAddEntry(welt)).toBe(true);
   });
 
-  it('still catches the duplicate while the first ad is online', () => {
-    addListing('scout', scout);
-    similarityCache.initSimilarityCache();
+  it('still catches the duplicate while the first ad is online', async () => {
+    await addListing('scout', scout);
+    await similarityCache.initSimilarityCache();
 
     expect(similarityCache.checkAndAddEntry(welt)).toBe(true);
   });
 
-  it('takes the listing back when a user marks it as available again', () => {
-    addListing('scout', scout, { isActive: 0, inactiveSince: NOW });
-    similarityCache.initSimilarityCache();
+  it('takes the listing back when a user marks it as available again', async () => {
+    await addListing('scout', scout, { isActive: 0, inactiveSince: NOW });
+    await similarityCache.initSimilarityCache();
 
-    listingsStorage.reactivateListings(['scout']);
+    await listingsStorage.reactivateListings(['scout']);
 
     expect(similarityCache.checkAndAddEntry(welt)).toBe(true);
   });
 
-  it('does not count a listing twice when reactivating one that was active already', () => {
+  it('does not count a listing twice when reactivating one that was active already', async () => {
     const exact = { provider: 'immoscout', title: 'A', address: 'Main 1', price: 1000, size: null, rooms: null };
-    addListing('a', exact);
-    similarityCache.initSimilarityCache();
+    await addListing('a', exact);
+    await similarityCache.initSimilarityCache();
 
-    listingsStorage.reactivateListings(['a']);
-    listingsStorage.deactivateListings(['a'], NOW);
+    await listingsStorage.reactivateListings(['a']);
+    await listingsStorage.deactivateListings(['a'], NOW);
 
     expect(similarityCache.checkAndAddEntry({ jobId: 'job-1', ...exact })).toBe(false);
   });
 
-  it('does not take a hidden listing back on reactivation', () => {
-    addListing('scout', scout, { isActive: 0, deleted: 1, inactiveSince: NOW });
-    similarityCache.initSimilarityCache();
+  it('does not take a hidden listing back on reactivation', async () => {
+    await addListing('scout', scout, { isActive: 0, deleted: 1, inactiveSince: NOW });
+    await similarityCache.initSimilarityCache();
 
-    listingsStorage.reactivateListings(['scout']);
+    await listingsStorage.reactivateListings(['scout']);
 
     expect(similarityCache.checkAndAddEntry(welt)).toBe(false);
   });
@@ -179,24 +146,24 @@ describe('inactive listings and the similarity cache', () => {
   describe('rows the cache does not hold are not evicted', () => {
     const exact = { provider: 'immoscout', title: 'A', address: 'Main 1', price: 1000, size: null, rooms: null };
 
-    it('when an inactive listing is deactivated again', () => {
-      addListing('online', exact);
-      addListing('offline', exact, { isActive: 0, inactiveSince: NOW - DAY });
-      similarityCache.initSimilarityCache();
+    it('when an inactive listing is deactivated again', async () => {
+      await addListing('online', exact);
+      await addListing('offline', exact, { isActive: 0, inactiveSince: NOW - DAY });
+      await similarityCache.initSimilarityCache();
 
-      listingsStorage.deactivateListings(['offline'], NOW);
+      await listingsStorage.deactivateListings(['offline'], NOW);
 
       expect(similarityCache.checkAndAddEntry({ jobId: 'job-1', ...exact })).toBe(true);
     });
 
-    it('when the retention purge deletes an inactive listing', () => {
-      addListing('online', exact);
-      addListing('offline', exact, { isActive: 0, inactiveSince: NOW - 30 * DAY });
-      similarityCache.initSimilarityCache();
+    it('when the retention purge deletes an inactive listing', async () => {
+      await addListing('online', exact);
+      await addListing('offline', exact, { isActive: 0, inactiveSince: NOW - 30 * DAY });
+      await similarityCache.initSimilarityCache();
 
-      listingsStorage.purgeExpiredInactiveListings({ retentionDays: 14, now: NOW });
+      await listingsStorage.purgeExpiredInactiveListings({ retentionDays: 14, now: NOW });
 
-      expect(db.prepare(`SELECT id FROM listings`).all()).toEqual([{ id: 'online' }]);
+      expect(await db.query(`SELECT id FROM listings`)).toEqual([{ id: 'online' }]);
       expect(similarityCache.checkAndAddEntry({ jobId: 'job-1', ...exact })).toBe(true);
     });
   });
@@ -215,55 +182,55 @@ describe('inactive listings and the similarity cache', () => {
       description: BROKER_COPY,
     };
 
-    const visible = (id) =>
-      db.prepare(`SELECT manually_deleted, hidden_as_duplicate FROM listings WHERE id = ?`).get(id);
+    const visible = async (id) =>
+      await db.get(`SELECT manually_deleted, hidden_as_duplicate FROM listings WHERE id = ?`, [id]);
 
-    it('marks the copy the pipeline hides', () => {
-      addListing('welt', welt);
+    it('marks the copy the pipeline hides', async () => {
+      await addListing('welt', welt);
 
-      listingsStorage.hideAsDuplicates(['welt']);
+      await listingsStorage.hideAsDuplicates(['welt']);
 
-      expect(visible('welt')).toEqual({ manually_deleted: 1, hidden_as_duplicate: 1 });
+      expect(await visible('welt')).toEqual({ manually_deleted: 1, hidden_as_duplicate: 1 });
     });
 
-    it('brings the copy back when the original goes offline', () => {
-      addListing('scout', scout);
-      addListing('welt', welt, { deleted: 1, duplicate: 1 });
-      similarityCache.initSimilarityCache();
+    it('brings the copy back when the original goes offline', async () => {
+      await addListing('scout', scout);
+      await addListing('welt', welt, { deleted: 1, duplicate: 1 });
+      await similarityCache.initSimilarityCache();
 
-      listingsStorage.deactivateListings(['scout'], NOW);
+      await listingsStorage.deactivateListings(['scout'], NOW);
 
-      expect(visible('welt')).toEqual({ manually_deleted: 0, hidden_as_duplicate: 0 });
+      expect(await visible('welt')).toEqual({ manually_deleted: 0, hidden_as_duplicate: 0 });
       // And it stands for the flat now: a third portal's copy is its duplicate.
       expect(similarityCache.checkAndAddEntry({ jobId: 'job-1', ...kleinanzeigen })).toBe(true);
     });
 
-    it('brings back only one of two hidden copies', () => {
-      addListing('scout', scout);
-      addListing('welt', welt, { deleted: 1, duplicate: 1 });
-      addListing('ka', kleinanzeigen, { deleted: 1, duplicate: 1 });
-      similarityCache.initSimilarityCache();
+    it('brings back only one of two hidden copies', async () => {
+      await addListing('scout', scout);
+      await addListing('welt', welt, { deleted: 1, duplicate: 1 });
+      await addListing('ka', kleinanzeigen, { deleted: 1, duplicate: 1 });
+      await similarityCache.initSimilarityCache();
 
-      listingsStorage.deactivateListings(['scout'], NOW);
+      await listingsStorage.deactivateListings(['scout'], NOW);
 
-      const back = [visible('welt'), visible('ka')].filter((row) => row.manually_deleted === 0);
+      const back = [await visible('welt'), await visible('ka')].filter((row) => row.manually_deleted === 0);
       expect(back).toHaveLength(1);
     });
 
-    it('keeps the copy hidden while another copy is still online', () => {
-      addListing('scout', scout);
-      addListing('ka', kleinanzeigen);
-      addListing('welt', welt, { deleted: 1, duplicate: 1 });
-      similarityCache.initSimilarityCache();
+    it('keeps the copy hidden while another copy is still online', async () => {
+      await addListing('scout', scout);
+      await addListing('ka', kleinanzeigen);
+      await addListing('welt', welt, { deleted: 1, duplicate: 1 });
+      await similarityCache.initSimilarityCache();
 
-      listingsStorage.deactivateListings(['scout'], NOW);
+      await listingsStorage.deactivateListings(['scout'], NOW);
 
-      expect(visible('welt').manually_deleted).toBe(1);
+      expect((await visible('welt')).manually_deleted).toBe(1);
     });
 
-    it('leaves a copy alone that was hidden for a different flat', () => {
-      addListing('scout', scout);
-      addListing(
+    it('leaves a copy alone that was hidden for a different flat', async () => {
+      await addListing('scout', scout);
+      await addListing(
         'other',
         { ...welt, title: 'Dachgeschoss mit Galerie', size: 120, rooms: 5, description: null },
         {
@@ -271,44 +238,44 @@ describe('inactive listings and the similarity cache', () => {
           duplicate: 1,
         },
       );
-      similarityCache.initSimilarityCache();
+      await similarityCache.initSimilarityCache();
 
-      listingsStorage.deactivateListings(['scout'], NOW);
+      await listingsStorage.deactivateListings(['scout'], NOW);
 
-      expect(visible('other').manually_deleted).toBe(1);
+      expect((await visible('other')).manually_deleted).toBe(1);
     });
 
-    it('leaves a listing the user hid alone', () => {
-      addListing('scout', scout);
-      addListing('welt', welt, { deleted: 1 });
-      similarityCache.initSimilarityCache();
+    it('leaves a listing the user hid alone', async () => {
+      await addListing('scout', scout);
+      await addListing('welt', welt, { deleted: 1 });
+      await similarityCache.initSimilarityCache();
 
-      listingsStorage.deactivateListings(['scout'], NOW);
+      await listingsStorage.deactivateListings(['scout'], NOW);
 
-      expect(visible('welt').manually_deleted).toBe(1);
+      expect((await visible('welt')).manually_deleted).toBe(1);
     });
 
-    it('leaves a copy alone the user hid again after restoring it', () => {
-      addListing('scout', scout);
-      addListing('welt', welt, { deleted: 1, duplicate: 1 });
-      similarityCache.initSimilarityCache();
+    it('leaves a copy alone the user hid again after restoring it', async () => {
+      await addListing('scout', scout);
+      await addListing('welt', welt, { deleted: 1, duplicate: 1 });
+      await similarityCache.initSimilarityCache();
 
-      listingsStorage.restoreListingsById(['welt']);
-      listingsStorage.deleteListingsById(['welt']);
-      listingsStorage.deactivateListings(['scout'], NOW);
+      await listingsStorage.restoreListingsById(['welt']);
+      await listingsStorage.deleteListingsById(['welt']);
+      await listingsStorage.deactivateListings(['scout'], NOW);
 
-      expect(visible('welt')).toEqual({ manually_deleted: 1, hidden_as_duplicate: 0 });
+      expect(await visible('welt')).toEqual({ manually_deleted: 1, hidden_as_duplicate: 0 });
     });
 
-    it('brings nothing back when the user deletes the original', () => {
+    it('brings nothing back when the user deletes the original', async () => {
       // Deleting says "not this flat", which is not the same as the flat leaving the market.
-      addListing('scout', scout);
-      addListing('welt', welt, { deleted: 1, duplicate: 1 });
-      similarityCache.initSimilarityCache();
+      await addListing('scout', scout);
+      await addListing('welt', welt, { deleted: 1, duplicate: 1 });
+      await similarityCache.initSimilarityCache();
 
-      listingsStorage.deleteListingsById(['scout'], true);
+      await listingsStorage.deleteListingsById(['scout'], true);
 
-      expect(visible('welt').manually_deleted).toBe(1);
+      expect((await visible('welt')).manually_deleted).toBe(1);
     });
   });
 });

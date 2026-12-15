@@ -20,6 +20,7 @@ import TrendBars from './components/TrendBars.jsx';
 import LatestListings from './components/LatestListings.jsx';
 import JobsPanel from './components/JobsPanel.jsx';
 import Headline from '../../components/headline/Headline.jsx';
+import DatabaseChoiceCard from '../../components/databaseChoice/DatabaseChoiceCard.jsx';
 
 import './Dashboard.less';
 import { xhrPost, errorMessage } from '../../services/xhr.js';
@@ -132,6 +133,7 @@ export default function Dashboard() {
     return (
       <div className="dashboard">
         <Headline text={t('dashboard.title')} />
+        <DatabaseChoiceCard />
         <div className="dashboard__empty">
           <Title heading={4} className="dashboard__empty-title">
             {t('dashboard.emptyTitle')}
@@ -201,6 +203,8 @@ export default function Dashboard() {
           </>
         }
       />
+
+      <DatabaseChoiceCard />
 
       {/* Only when there is something to say. A permanent notice reading "all good" is one people
           stop looking at, which defeats the point of having one. */}

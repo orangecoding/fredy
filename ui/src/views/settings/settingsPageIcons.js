@@ -11,6 +11,7 @@ import {
   IconBug,
   IconChip,
   IconClock,
+  IconDatabase,
   IconDocument,
   IconKey,
   IconPalette,
@@ -44,5 +45,6 @@ export const SETTINGS_PAGE_ICONS = {
   connectivity: IconWifi,
   users: IconUsers,
   backup: IconArchive,
+  database: IconDatabase,
   debug: IconBug,
 };

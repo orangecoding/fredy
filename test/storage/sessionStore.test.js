@@ -4,9 +4,6 @@
  */
 
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
-import Database from 'better-sqlite3';
-import { up as createSessions } from '../../lib/services/storage/migrations/sql/26.sessions.js';
-import { up as addSessionUserId } from '../../lib/services/storage/migrations/sql/50.session-user-id.js';
 
 /**
  * @fastify/session's default store keeps sessions in a process-local map: they are lost on
@@ -21,21 +18,12 @@ describe('SqliteSessionStore', () => {
   const NOW = 1_800_000_000_000;
 
   beforeEach(async () => {
-    db = new Database(':memory:');
-    createSessions(db);
-    addSessionUserId(db);
-
     vi.resetModules();
-    vi.doMock('../../lib/services/storage/SqliteConnection.js', () => ({
-      default: {
-        getConnection: () => db,
-        query: (sql, params) => db.prepare(sql).all(params),
-        execute: (sql, params) => db.prepare(sql).run(params),
-      },
-    }));
     vi.doMock('../../lib/services/logger.js', () => ({
       default: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() },
     }));
+    const { createTestDb } = await import('../helpers/testDb.js');
+    db = await createTestDb();
 
     const mod = await import('../../lib/services/storage/sessionStore.js');
     store = new mod.SqliteSessionStore();
@@ -65,9 +53,9 @@ describe('SqliteSessionStore', () => {
   it('records the signed-in user on the row, so their sessions can be ended', async () => {
     await set('sid-1', sessionFor('user-1'));
     await set('sid-2', { cookie: { originalMaxAge: 60_000 } });
-    const userOf = (sid) => db.prepare('SELECT user_id FROM sessions WHERE sid = ?').get(sid).user_id;
-    expect(userOf('sid-1')).toBe('user-1');
-    expect(userOf('sid-2')).toBeNull();
+    const userOf = async (sid) => (await db.get('SELECT user_id FROM sessions WHERE sid = ?', [sid])).user_id;
+    expect(await userOf('sid-1')).toBe('user-1');
+    expect(await userOf('sid-2')).toBeNull();
   });
 
   it('returns null for an unknown session', async () => {
@@ -78,7 +66,7 @@ describe('SqliteSessionStore', () => {
     await set('sid-1', sessionFor('user-1'));
     await set('sid-1', sessionFor('user-2'));
     expect((await get('sid-1')).currentUser).toBe('user-2');
-    expect(db.prepare('SELECT COUNT(*) AS c FROM sessions').get().c).toBe(1);
+    expect((await db.get('SELECT COUNT(*) AS c FROM sessions')).c).toBe(1);
   });
 
   it('destroys a session on logout', async () => {
@@ -88,22 +76,22 @@ describe('SqliteSessionStore', () => {
   });
 
   it('treats an expired row as absent', async () => {
-    db.prepare('INSERT INTO sessions (sid, data, expires_at) VALUES (?,?,?)').run(
+    await db.execute('INSERT INTO sessions (sid, data, expires_at) VALUES (?,?,?)', [
       'stale',
       JSON.stringify({ currentUser: 'user-1' }),
       Date.now() - 1000,
-    );
+    ]);
     expect(await get('stale')).toBeNull();
   });
 
   it('deletes an expired row it stumbles over, so a stale cookie cannot resurrect it', async () => {
-    db.prepare('INSERT INTO sessions (sid, data, expires_at) VALUES (?,?,?)').run(
+    await db.execute('INSERT INTO sessions (sid, data, expires_at) VALUES (?,?,?)', [
       'stale',
       JSON.stringify({ currentUser: 'user-1' }),
       Date.now() - 1000,
-    );
+    ]);
     await get('stale');
-    expect(db.prepare('SELECT COUNT(*) AS c FROM sessions').get().c).toBe(0);
+    expect((await db.get('SELECT COUNT(*) AS c FROM sessions')).c).toBe(0);
   });
 
   it('survives a restart, which is the point of not keeping sessions in memory', async () => {
@@ -118,17 +106,17 @@ describe('SqliteSessionStore', () => {
   });
 
   it('reports a corrupted row as an error rather than crashing the request', async () => {
-    db.prepare('INSERT INTO sessions (sid, data, expires_at) VALUES (?,?,?)').run(
+    await db.execute('INSERT INTO sessions (sid, data, expires_at) VALUES (?,?,?)', [
       'broken',
       'not json',
       Date.now() + 60_000,
-    );
+    ]);
     await expect(get('broken')).rejects.toBeInstanceOf(Error);
   });
 
   it('falls back to a bounded lifetime when the cookie carries no expiry', async () => {
     await set('sid-1', { currentUser: 'user-1' });
-    const { expires_at: expiresAt } = db.prepare('SELECT expires_at FROM sessions WHERE sid = ?').get('sid-1');
+    const { expires_at: expiresAt } = await db.get('SELECT expires_at FROM sessions WHERE sid = ?', ['sid-1']);
     expect(expiresAt).toBeGreaterThan(Date.now());
   });
 
@@ -165,31 +153,26 @@ describe('SqliteSessionStore', () => {
     });
 
     it('treats an expired row as missing', async () => {
-      db.prepare('INSERT INTO sessions (sid, data, expires_at) VALUES (?,?,?)').run(
+      await db.execute('INSERT INTO sessions (sid, data, expires_at) VALUES (?,?,?)', [
         'stale',
         JSON.stringify({ currentUser: 'user-1' }),
         Date.now() - 1000,
-      );
+      ]);
       await expect(compareAndSet('stale', 'stale', sessionFor('user-1'))).rejects.toMatchObject({ code: 'ENOENT' });
     });
   });
 
   describe('sweepExpiredSessions', () => {
-    it('removes only the expired rows', () => {
-      db.prepare('INSERT INTO sessions (sid, data, expires_at) VALUES (?,?,?)').run('old', '{}', NOW - 1);
-      db.prepare('INSERT INTO sessions (sid, data, expires_at) VALUES (?,?,?)').run('current', '{}', NOW + 60_000);
+    it('removes only the expired rows', async () => {
+      await db.execute('INSERT INTO sessions (sid, data, expires_at) VALUES (?,?,?)', ['old', '{}', NOW - 1]);
+      await db.execute('INSERT INTO sessions (sid, data, expires_at) VALUES (?,?,?)', ['current', '{}', NOW + 60_000]);
 
-      expect(sweepExpiredSessions(NOW)).toBe(1);
-      expect(
-        db
-          .prepare('SELECT sid FROM sessions')
-          .all()
-          .map((r) => r.sid),
-      ).toEqual(['current']);
+      expect(await sweepExpiredSessions(NOW)).toBe(1);
+      expect((await db.query('SELECT sid FROM sessions')).map((r) => r.sid)).toEqual(['current']);
     });
 
-    it('reports zero when there is nothing to remove', () => {
-      expect(sweepExpiredSessions(NOW)).toBe(0);
+    it('reports zero when there is nothing to remove', async () => {
+      expect(await sweepExpiredSessions(NOW)).toBe(0);
     });
   });
 });

@@ -58,9 +58,9 @@ describe('settings pages', () => {
 
   it('builds the tab strips and the phone list from the same definitions', () => {
     expect(settingsLayout).toMatch(/userSettingsPagesFor\(\{ demoMode, isAdmin \}\)\.map/);
-    expect(adminLayout).toMatch(/ADMIN_SETTINGS_PAGES\.map/);
+    expect(adminLayout).toMatch(/adminSettingsPagesFor\(\{ demoMode: settings\?\.demoMode === true \}\)\.map/);
     expect(settingsIndex).toMatch(/userSettingsPagesFor\(\{ demoMode, isAdmin \}\)\.map/);
-    expect(settingsIndex).toMatch(/ADMIN_SETTINGS_PAGES\.map/);
+    expect(settingsIndex).toMatch(/adminSettingsPagesFor\(\{ demoMode \}\)\.map/);
     // A second copy of the paths in a layout is exactly what the module is there to prevent.
     expect(settingsLayout).not.toMatch(/'\/settings\/preferences'/);
     expect(adminLayout).not.toMatch(/'\/admin\/system'/);

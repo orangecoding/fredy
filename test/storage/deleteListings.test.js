@@ -5,7 +5,7 @@
 
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 
-// Mock SqliteConnection so we can drive the rows returned for the "fetch before
+// Mock db.js so we can drive the rows returned for the "fetch before
 // delete" query and assert which SQL the storage layer runs.
 const calls = {
   execute: [],
@@ -13,6 +13,7 @@ const calls = {
 };
 
 const sqliteMock = {
+  get: async (sql, params) => (await sqliteMock.query(sql, params))?.[0],
   execute: (sql, params) => {
     calls.execute.push({ sql, params });
     return { changes: 1 };
@@ -25,19 +26,11 @@ const sqliteMock = {
   // Batch updates run chunked inside a transaction so an unbounded id list cannot exceed
   // SQLite's bound-parameter limit. Statements prepared on the transaction's db handle are
   // recorded into the same `calls.execute` log, so the assertions below stay about the SQL.
-  withTransaction: (callback) =>
-    callback({
-      prepare: (sql) => ({
-        run: (params) => {
-          calls.execute.push({ sql, params });
-          return { changes: 1 };
-        },
-      }),
-    }),
+  withTransaction: (callback) => callback(sqliteMock),
   __queryHandler: null,
 };
 
-vi.mock('../../lib/services/storage/SqliteConnection.js', () => ({
+vi.mock('../../lib/services/storage/db.js', () => ({
   default: sqliteMock,
 }));
 
@@ -60,13 +53,13 @@ describe('listingsStorage hard delete evicts the similarity cache', () => {
   });
 
   describe('deleteListingsByJobId', () => {
-    it('hard delete fetches affected rows, DELETEs them and evicts each from the cache', () => {
+    it('hard delete fetches affected rows, DELETEs them and evicts each from the cache', async () => {
       sqliteMock.__queryHandler = () => [
         { job_id: 'job-1', provider: 'immoscout', title: 'A', address: 'Main 1', price: 1000, size: 60, rooms: 2 },
         { job_id: 'job-1', provider: 'immowelt', title: 'B', address: 'Zero St', price: 0, size: 70, rooms: 3 },
       ];
 
-      listingsStorage.deleteListingsByJobId('job-1', true);
+      await listingsStorage.deleteListingsByJobId('job-1', true);
 
       expect(calls.query[0].sql).toMatch(
         /SELECT job_id, provider, title, address, price, size, rooms, manually_deleted/,
@@ -98,39 +91,39 @@ describe('listingsStorage hard delete evicts the similarity cache', () => {
       });
     });
 
-    it('soft delete marks rows and does NOT touch the similarity cache', () => {
-      listingsStorage.deleteListingsByJobId('job-1', false);
+    it('soft delete marks rows and does NOT touch the similarity cache', async () => {
+      await listingsStorage.deleteListingsByJobId('job-1', false);
 
       expect(calls.execute).toHaveLength(1);
       expect(calls.execute[0].sql).toMatch(/UPDATE listings\s+SET manually_deleted = 1/);
       expect(removeEntry).not.toHaveBeenCalled();
     });
 
-    it('does not evict cache entries for already hidden duplicates', () => {
+    it('does not evict cache entries for already hidden duplicates', async () => {
       sqliteMock.__queryHandler = () => [
         { job_id: 'job-1', title: 'A', address: 'Main 1', price: 1000, manually_deleted: 1 },
       ];
 
-      listingsStorage.deleteListingsByJobId('job-1', true);
+      await listingsStorage.deleteListingsByJobId('job-1', true);
 
       expect(calls.execute[0].sql).toMatch(/DELETE FROM listings/);
       expect(removeEntry).not.toHaveBeenCalled();
     });
 
-    it('is a no-op without a jobId', () => {
-      listingsStorage.deleteListingsByJobId(undefined, true);
+    it('is a no-op without a jobId', async () => {
+      await listingsStorage.deleteListingsByJobId(undefined, true);
       expect(calls.execute).toHaveLength(0);
       expect(removeEntry).not.toHaveBeenCalled();
     });
   });
 
   describe('deleteListingsById', () => {
-    it('hard delete fetches affected rows, DELETEs them and evicts each from the cache', () => {
+    it('hard delete fetches affected rows, DELETEs them and evicts each from the cache', async () => {
       sqliteMock.__queryHandler = () => [
         { job_id: 'job-1', provider: 'kleinanzeigen', title: 'C', address: 'Road 3', price: 300, size: 45, rooms: 1.5 },
       ];
 
-      listingsStorage.deleteListingsById(['id-1', 'id-2'], true);
+      await listingsStorage.deleteListingsById(['id-1', 'id-2'], true);
 
       expect(calls.execute).toHaveLength(1);
       expect(calls.execute[0].sql).toMatch(/DELETE FROM listings/);
@@ -148,16 +141,16 @@ describe('listingsStorage hard delete evicts the similarity cache', () => {
       });
     });
 
-    it('soft delete marks rows and does NOT touch the similarity cache', () => {
-      listingsStorage.deleteListingsById(['id-1'], false);
+    it('soft delete marks rows and does NOT touch the similarity cache', async () => {
+      await listingsStorage.deleteListingsById(['id-1'], false);
 
       expect(calls.execute).toHaveLength(1);
       expect(calls.execute[0].sql).toMatch(/UPDATE listings\s+SET manually_deleted = 1/);
       expect(removeEntry).not.toHaveBeenCalled();
     });
 
-    it('is a no-op for an empty id list', () => {
-      listingsStorage.deleteListingsById([], true);
+    it('is a no-op for an empty id list', async () => {
+      await listingsStorage.deleteListingsById([], true);
       expect(calls.execute).toHaveLength(0);
       expect(removeEntry).not.toHaveBeenCalled();
     });

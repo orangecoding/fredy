@@ -3,8 +3,7 @@
  * Licensed under Apache-2.0 with Commons Clause and Attribution/Naming Clause
  */
 
-import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
-import Database from 'better-sqlite3';
+import { vi, describe, it, expect, beforeEach } from 'vitest';
 
 /**
  * The commute re-check removes listings long after they were found, without anybody asking at that
@@ -16,60 +15,36 @@ describe('deleteUntouchedListingsById', () => {
   let listingsStorage;
 
   beforeEach(async () => {
-    db = new Database(':memory:');
-    db.exec(`
-      CREATE TABLE listings (
-        id TEXT PRIMARY KEY,
-        job_id TEXT,
-        manually_deleted INTEGER NOT NULL DEFAULT 0,
-        added_manually INTEGER NOT NULL DEFAULT 0,
-        activity_is_manual INTEGER NOT NULL DEFAULT 0,
-        address_is_manual INTEGER NOT NULL DEFAULT 0,
-        scam_override TEXT,
-        status JSON,
-        notes TEXT
-      );
-      CREATE TABLE watch_list (id TEXT PRIMARY KEY, listing_id TEXT, user_id TEXT);
-      CREATE TABLE listing_attachments (id TEXT PRIMARY KEY, listing_id TEXT);
-    `);
-
     vi.resetModules();
-    vi.doMock('../../lib/services/storage/SqliteConnection.js', () => ({
-      default: {
-        getConnection: () => db,
-        query: (sql, params) => db.prepare(sql).all(params),
-        execute: (sql, params) => db.prepare(sql).run(params),
-        withTransaction: (callback) => db.transaction(() => callback(db))(),
-      },
-    }));
+    const { addJobs, addUsers, createTestDb } = await import('../helpers/testDb.js');
+    db = await createTestDb();
+    await addJobs('job-1');
+    await addUsers('u1');
+
     listingsStorage = await import('../../lib/services/storage/listingsStorage.js');
   });
 
-  afterEach(() => db.close());
-
-  const addListing = (id, columns = {}) => {
+  const addListing = async (id, columns = {}) => {
     const row = { id, job_id: 'job-1', ...columns };
     const names = Object.keys(row);
-    db.prepare(`INSERT INTO listings (${names.join(',')}) VALUES (${names.map(() => '?').join(',')})`).run(
-      ...Object.values(row),
+    await db.execute(
+      `INSERT INTO listings (${names.join(',')}) VALUES (${names.map(() => '?').join(',')})`,
+      Object.values(row),
     );
   };
 
-  const deletedIds = () =>
-    db
-      .prepare(`SELECT id FROM listings WHERE manually_deleted = 1 ORDER BY id`)
-      .all()
-      .map((row) => row.id);
+  const deletedIds = async () =>
+    (await db.query(`SELECT id FROM listings WHERE manually_deleted = 1 ORDER BY id`)).map((row) => row.id);
 
-  it('soft deletes a listing nobody has done anything with', () => {
-    addListing('untouched');
+  it('soft deletes a listing nobody has done anything with', async () => {
+    await addListing('untouched');
 
-    const result = listingsStorage.deleteUntouchedListingsById(['untouched']);
+    const result = await listingsStorage.deleteUntouchedListingsById(['untouched']);
 
     expect(result.changes).toBe(1);
-    expect(deletedIds()).toEqual(['untouched']);
+    expect(await deletedIds()).toEqual(['untouched']);
     // A tombstone, not a removal: the row is what stops the next run finding the listing again.
-    expect(db.prepare(`SELECT COUNT(*) AS n FROM listings`).get().n).toBe(1);
+    expect((await db.get(`SELECT COUNT(*) AS n FROM listings`)).n).toBe(1);
   });
 
   it.each([
@@ -79,43 +54,47 @@ describe('deleteUntouchedListingsById', () => {
     ['marked online or offline by hand', { activity_is_manual: 1 }],
     ['given a corrected address', { address_is_manual: 1 }],
     ['given a scam verdict', { scam_override: 'safe' }],
-  ])('leaves a listing alone that was %s', (_, columns) => {
-    addListing('touched', columns);
+  ])('leaves a listing alone that was %s', async (_, columns) => {
+    await addListing('touched', columns);
 
-    expect(listingsStorage.deleteUntouchedListingsById(['touched']).changes).toBe(0);
-    expect(deletedIds()).toEqual([]);
+    expect((await listingsStorage.deleteUntouchedListingsById(['touched'])).changes).toBe(0);
+    expect(await deletedIds()).toEqual([]);
   });
 
-  it('leaves a watched listing alone', () => {
-    addListing('watched');
-    db.prepare(`INSERT INTO watch_list (id, listing_id, user_id) VALUES (?,?,?)`).run('w1', 'watched', 'u1');
+  it('leaves a watched listing alone', async () => {
+    await addListing('watched');
+    await db.execute(`INSERT INTO watch_list (id, listing_id, user_id) VALUES (?,?,?)`, ['w1', 'watched', 'u1']);
 
-    expect(listingsStorage.deleteUntouchedListingsById(['watched']).changes).toBe(0);
+    expect((await listingsStorage.deleteUntouchedListingsById(['watched'])).changes).toBe(0);
   });
 
-  it('leaves a listing with documents attached alone', () => {
-    addListing('documented');
-    db.prepare(`INSERT INTO listing_attachments (id, listing_id) VALUES (?,?)`).run('a1', 'documented');
+  it('leaves a listing with documents attached alone', async () => {
+    await addListing('documented');
+    await db.execute(
+      `INSERT INTO listing_attachments (id, listing_id, filename, mime_type, size, content, created_at)
+       VALUES (?, ?, 'expose.pdf', 'application/pdf', 8, ?, 0)`,
+      ['a1', 'documented', Buffer.from('%PDF-1.7')],
+    );
 
-    expect(listingsStorage.deleteUntouchedListingsById(['documented']).changes).toBe(0);
+    expect((await listingsStorage.deleteUntouchedListingsById(['documented'])).changes).toBe(0);
   });
 
-  it('does not count a listing that was already deleted', () => {
-    addListing('gone', { manually_deleted: 1 });
+  it('does not count a listing that was already deleted', async () => {
+    await addListing('gone', { manually_deleted: 1 });
 
-    expect(listingsStorage.deleteUntouchedListingsById(['gone']).changes).toBe(0);
+    expect((await listingsStorage.deleteUntouchedListingsById(['gone'])).changes).toBe(0);
   });
 
-  it('touches nothing outside the ids it was given', () => {
-    addListing('asked');
-    addListing('bystander');
+  it('touches nothing outside the ids it was given', async () => {
+    await addListing('asked');
+    await addListing('bystander');
 
-    listingsStorage.deleteUntouchedListingsById(['asked']);
+    await listingsStorage.deleteUntouchedListingsById(['asked']);
 
-    expect(deletedIds()).toEqual(['asked']);
+    expect(await deletedIds()).toEqual(['asked']);
   });
 
-  it('does nothing for an empty list', () => {
-    expect(listingsStorage.deleteUntouchedListingsById([])).toBeUndefined();
+  it('does nothing for an empty list', async () => {
+    expect(await listingsStorage.deleteUntouchedListingsById([])).toBeUndefined();
   });
 });

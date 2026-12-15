@@ -3,11 +3,8 @@
  * Licensed under Apache-2.0 with Commons Clause and Attribution/Naming Clause
  */
 
-import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
-import Database from 'better-sqlite3';
-import fs from 'fs';
+import { vi, describe, it, expect, beforeEach } from 'vitest';
 import path from 'path';
-import { pathToFileURL } from 'url';
 
 /*
  * A price-tracked provider hashes the advert id with the price, so a cheaper advert arrives under a
@@ -17,7 +14,6 @@ import { pathToFileURL } from 'url';
  */
 
 const root = path.resolve('.');
-const MIGRATIONS_DIR = path.join(root, 'lib/services/storage/migrations/sql');
 const JOB = { id: 'job-1', userId: 'user-1', notificationAdapter: [{ id: 'console' }] };
 const LINK = 'https://www.kleinanzeigen.de/s-anzeige/flat/123';
 
@@ -28,35 +24,9 @@ let Fredy;
 let NoNewListingsWarning;
 let job;
 
-/** @returns {Promise<import('better-sqlite3').Database>} The production schema, in memory. */
-async function migratedDatabase() {
-  const database = new Database(':memory:');
-  const files = fs
-    .readdirSync(MIGRATIONS_DIR)
-    .filter((file) => file.endsWith('.js'))
-    .map((file) => ({ file, id: Number(file.split('.')[0]) }))
-    .sort((a, b) => (a.id === b.id ? a.file.localeCompare(b.file) : a.id - b.id));
-  for (const { file } of files) {
-    const migration = await import(pathToFileURL(path.join(MIGRATIONS_DIR, file)).href);
-    await (migration.up ?? migration.default)(database);
-  }
-  // The job and its user are not what is under test.
-  database.pragma('foreign_keys = OFF');
-  return database;
-}
-
 beforeEach(async () => {
   job = { ...JOB };
-  db = await migratedDatabase();
   vi.resetModules();
-  vi.doMock(root + '/lib/services/storage/SqliteConnection.js', () => ({
-    default: {
-      getConnection: () => db,
-      query: (sql, params = {}) => db.prepare(sql).all(params),
-      execute: (sql, params = {}) => db.prepare(sql).run(params),
-      withTransaction: (callback) => db.transaction(() => callback(db))(),
-    },
-  }));
   vi.doMock(root + '/lib/services/storage/settingsStorage.js', async (importOriginal) => ({
     ...(await importOriginal()),
     getSettings: async () => ({ priceChangeThresholdPercent: 0 }),
@@ -67,12 +37,15 @@ beforeEach(async () => {
   vi.doMock(root + '/lib/services/similarity-check/similarityCache.js', () => ({ removeEntry: vi.fn() }));
 
   storage = await import(root + '/lib/services/storage/listingsStorage.js');
+  // The job and its user are not what is under test, but the schema wants them to exist.
+  db = await (await import(root + '/test/helpers/testDb.js')).createTestDb();
+  await db.execute(`INSERT INTO users (id, username, password) VALUES ('user-1', 'user-1', 'x')`);
+  await db.execute(`INSERT INTO jobs (id, user_id, name) VALUES ('job-1', 'user-1', 'Job')`);
+
   notify = await import(root + '/lib/notification/notify.js');
   Fredy = (await import(root + '/lib/FredyPipelineExecutioner.js')).default;
   ({ NoNewListingsWarning } = await import(root + '/lib/errors.js'));
 });
-
-afterEach(() => db.close());
 
 const advert = (hash, price, overrides = {}) => ({
   id: hash,
@@ -87,13 +60,13 @@ const advert = (hash, price, overrides = {}) => ({
 });
 const pipeline = (providerConfig = { priceTracking: { selector: '.price' } }) =>
   new Fredy(providerConfig, job, 'kleinanzeigen', { checkAndAddEntry: () => false }, undefined);
-const rows = () => db.prepare(`SELECT hash, price, previous_price FROM listings`).all();
+const rows = async () => await db.query(`SELECT hash, price, previous_price FROM listings`);
 
 describe('a stored advert at a new price', () => {
   it('keeps tracking an excluded advert while rejecting new adverts in the excluded location', async () => {
     job.excludedLocations = ['Neukölln'];
-    storage.storeListings(JOB.id, 'kleinanzeigen', [advert('hash-800', 800, { address: 'Berlin Neukölln' })]);
-    db.exec(`UPDATE listings SET last_price_check_at = 1`);
+    await storage.storeListings(JOB.id, 'kleinanzeigen', [advert('hash-800', 800, { address: 'Berlin Neukölln' })]);
+    await db.execute(`UPDATE listings SET last_price_check_at = 1`);
     const fetchDetails = vi.fn(async (item) => item);
     const execution = pipeline({
       url: 'https://www.kleinanzeigen.de/search',
@@ -110,24 +83,24 @@ describe('a stored advert at a new price', () => {
 
     await execution.execute();
 
-    expect(rows()).toEqual([{ hash: 'hash-750', price: 750, previous_price: 800 }]);
-    expect(db.prepare(`SELECT price, source FROM listing_price_history WHERE source = 'scrape'`).all()).toEqual([
+    expect(await rows()).toEqual([{ hash: 'hash-750', price: 750, previous_price: 800 }]);
+    expect(await db.query(`SELECT price, source FROM listing_price_history WHERE source = 'scrape'`)).toEqual([
       { price: 750, source: 'scrape' },
     ]);
-    expect(db.prepare(`SELECT last_price_check_at FROM listings`).get().last_price_check_at).toBeGreaterThan(1);
+    expect((await db.get(`SELECT last_price_check_at FROM listings`)).last_price_check_at).toBeGreaterThan(1);
     expect(fetchDetails).not.toHaveBeenCalled();
     expect(notify.send).not.toHaveBeenCalled();
     expect(notify.sendPriceChange).not.toHaveBeenCalled();
   });
 
   it('is reported as a price change, not stored and announced a second time', async () => {
-    storage.storeListings(JOB.id, 'kleinanzeigen', [advert('hash-800', 800)]);
+    await storage.storeListings(JOB.id, 'kleinanzeigen', [advert('hash-800', 800)]);
 
     await expect(pipeline()._splitOffPriceChanges([advert('hash-750', 750)])).rejects.toBeInstanceOf(
       NoNewListingsWarning,
     );
 
-    expect(rows()).toEqual([{ hash: 'hash-750', price: 750, previous_price: 800 }]);
+    expect(await rows()).toEqual([{ hash: 'hash-750', price: 750, previous_price: 800 }]);
     expect(notify.sendPriceChange).toHaveBeenCalledTimes(1);
     const [provider, [change]] = notify.sendPriceChange.mock.calls[0];
     expect(provider).toBe('kleinanzeigen');
@@ -137,21 +110,19 @@ describe('a stored advert at a new price', () => {
   it("records a change under the job's own threshold without announcing it", async () => {
     // The instance says every change counts; this job only wants to hear about ten percent and up.
     job.priceChangeThreshold = 10;
-    storage.storeListings(JOB.id, 'kleinanzeigen', [advert('hash-800', 800)]);
+    await storage.storeListings(JOB.id, 'kleinanzeigen', [advert('hash-800', 800)]);
 
     await expect(pipeline()._splitOffPriceChanges([advert('hash-750', 750)])).rejects.toBeInstanceOf(
       NoNewListingsWarning,
     );
 
-    expect(rows()).toEqual([{ hash: 'hash-750', price: 750, previous_price: 800 }]);
-    expect(db.prepare(`SELECT price FROM listing_price_history WHERE source = 'scrape'`).all()).toEqual([
-      { price: 750 },
-    ]);
+    expect(await rows()).toEqual([{ hash: 'hash-750', price: 750, previous_price: 800 }]);
+    expect(await db.query(`SELECT price FROM listing_price_history WHERE source = 'scrape'`)).toEqual([{ price: 750 }]);
     expect(notify.sendPriceChange).not.toHaveBeenCalled();
   });
 
   it('announces the change in the currency stored on the row', async () => {
-    storage.storeListings(JOB.id, 'kleinanzeigen', [advert('hash-800', 800, { currency: 'CHF' })]);
+    await storage.storeListings(JOB.id, 'kleinanzeigen', [advert('hash-800', 800, { currency: 'CHF' })]);
 
     await expect(pipeline()._splitOffPriceChanges([advert('hash-750', 750)])).rejects.toBeInstanceOf(
       NoNewListingsWarning,
@@ -162,20 +133,20 @@ describe('a stored advert at a new price', () => {
   });
 
   it('stays silent when the price tracker already reported it', async () => {
-    storage.storeListings(JOB.id, 'kleinanzeigen', [advert('hash-800', 800)]);
-    const [{ id }] = db.prepare(`SELECT id FROM listings`).all();
-    storage.applyPriceChange(id, 750);
+    await storage.storeListings(JOB.id, 'kleinanzeigen', [advert('hash-800', 800)]);
+    const [{ id }] = await db.query(`SELECT id FROM listings`);
+    await storage.applyPriceChange(id, 750);
 
     await expect(pipeline()._splitOffPriceChanges([advert('hash-750', 750)])).rejects.toBeInstanceOf(
       NoNewListingsWarning,
     );
 
-    expect(rows()).toEqual([{ hash: 'hash-750', price: 750, previous_price: 800 }]);
+    expect(await rows()).toEqual([{ hash: 'hash-750', price: 750, previous_price: 800 }]);
     expect(notify.sendPriceChange).not.toHaveBeenCalled();
   });
 
   it('notices the price going back, because the row took the current hash', async () => {
-    storage.storeListings(JOB.id, 'kleinanzeigen', [advert('hash-800', 800)]);
+    await storage.storeListings(JOB.id, 'kleinanzeigen', [advert('hash-800', 800)]);
     await pipeline()
       ._splitOffPriceChanges([advert('hash-750', 750)])
       .catch(() => {});
@@ -184,34 +155,34 @@ describe('a stored advert at a new price', () => {
       ._splitOffPriceChanges([advert('hash-800', 800)])
       .catch(() => {});
 
-    expect(rows()).toEqual([{ hash: 'hash-800', price: 800, previous_price: 750 }]);
+    expect(await rows()).toEqual([{ hash: 'hash-800', price: 800, previous_price: 750 }]);
     expect(notify.sendPriceChange).toHaveBeenCalledTimes(2);
   });
 
   it('leaves an advert the user deleted deleted and unreported', async () => {
-    storage.storeListings(JOB.id, 'kleinanzeigen', [advert('hash-800', 800)]);
-    db.exec(`UPDATE listings SET manually_deleted = 1`);
+    await storage.storeListings(JOB.id, 'kleinanzeigen', [advert('hash-800', 800)]);
+    await db.execute(`UPDATE listings SET manually_deleted = 1`);
 
     await expect(pipeline()._splitOffPriceChanges([advert('hash-750', 750)])).rejects.toBeInstanceOf(
       NoNewListingsWarning,
     );
 
-    expect(rows()[0].price).toBe(800);
+    expect((await rows())[0].price).toBe(800);
     expect(notify.sendPriceChange).not.toHaveBeenCalled();
   });
 
   it('passes an advert with an unknown link on as new', async () => {
-    storage.storeListings(JOB.id, 'kleinanzeigen', [advert('hash-800', 800)]);
+    await storage.storeListings(JOB.id, 'kleinanzeigen', [advert('hash-800', 800)]);
     const other = advert('hash-other', 500, { link: 'https://www.kleinanzeigen.de/s-anzeige/flat/456' });
 
     expect(await pipeline()._splitOffPriceChanges([advert('hash-750', 750), other])).toEqual([other]);
   });
 
   it('leaves providers without price tracking alone, whose links may be shared by several adverts', async () => {
-    storage.storeListings(JOB.id, 'kleinanzeigen', [advert('hash-800', 800)]);
+    await storage.storeListings(JOB.id, 'kleinanzeigen', [advert('hash-800', 800)]);
     const listings = [advert('hash-750', 750)];
 
     expect(await pipeline({})._splitOffPriceChanges(listings)).toBe(listings);
-    expect(rows()[0].price).toBe(800);
+    expect((await rows())[0].price).toBe(800);
   });
 });

@@ -149,6 +149,10 @@ function parseJSON(response) {
           if (response.status === 401 && typeof window !== 'undefined') {
             window.dispatchEvent(new CustomEvent('fredy:unauthorized'));
           }
+          // Refused because an administrator migrates the database: DbMigrationNotice says so.
+          if (response.status === 503 && json?.code === 'db-migration' && typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('fredy:db-migration'));
+          }
           reject({
             status: response.status,
             json,

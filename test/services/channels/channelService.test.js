@@ -3,9 +3,8 @@
  * Licensed under Apache-2.0 with Commons Clause and Attribution/Naming Clause
  */
 
-import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { vi, describe, it, expect, beforeEach } from 'vitest';
 import path from 'path';
-import { migratedDatabase, sqliteConnectionFor } from '../../mocks/migratedDatabase.js';
 
 /*
  * The one channel save the web form and the MCP channel tools share, against the production schema
@@ -27,12 +26,10 @@ let fired;
 let fireError;
 
 beforeEach(async () => {
-  db = await migratedDatabase();
   demoMode = false;
   fired = [];
   fireError = null;
   vi.resetModules();
-  vi.doMock(root + '/lib/services/storage/SqliteConnection.js', () => sqliteConnectionFor(() => db));
   vi.doMock(root + '/lib/services/storage/settingsStorage.js', async (importOriginal) => ({
     ...(await importOriginal()),
     getSettings: async () => ({ demoMode }),
@@ -44,18 +41,17 @@ beforeEach(async () => {
       fired.push({ adapterId: adapter.config.id, fields });
     },
   }));
+  db = await (await import(root + '/test/helpers/testDb.js')).createTestDb();
   service = await import(root + '/lib/services/channels/channelService.js');
   storage = await import(root + '/lib/services/storage/configuredAdapterStorage.js');
-  db.exec(
+  await db.execute(
     `INSERT INTO users (id, username, password, is_admin) VALUES ('alice', 'alice', 'x', 0), ('bob', 'bob', 'x', 0)`,
   );
 });
 
-afterEach(() => db.close());
-
 /** @returns {string} The id of Alice's telegram channel, with a thread id set. */
-const seedTelegram = () =>
-  storage.upsertChannel({
+const seedTelegram = async () =>
+  await storage.upsertChannel({
     userId: 'alice',
     adapterId: 'telegram',
     name: 'Family',
@@ -65,24 +61,24 @@ const seedTelegram = () =>
 
 describe('saveChannel: what is stored', () => {
   it('replaces the field bag when the caller sends one, as the web form does', async () => {
-    const id = seedTelegram();
+    const id = await seedTelegram();
     const saved = await service.saveChannel(ALICE, { id, fields: { token: 'tok', chatId: '222' } });
     expect(saved.ok).toBe(true);
-    expect(storage.getChannel(id).fields).toEqual({ token: 'tok', chatId: '222' });
+    expect((await storage.getChannel(id)).fields).toEqual({ token: 'tok', chatId: '222' });
   });
 
   it('merges the fields it was sent into the stored ones when asked to, as the MCP tools do', async () => {
-    const id = seedTelegram();
+    const id = await seedTelegram();
     const saved = await service.saveChannel(ALICE, { id, fields: { chatId: '222' } }, { mergeFields: true });
     expect(saved.ok).toBe(true);
-    expect(storage.getChannel(id).fields).toEqual({ token: 'tok', chatId: '222', messageThreadId: '7' });
+    expect((await storage.getChannel(id)).fields).toEqual({ token: 'tok', chatId: '222', messageThreadId: '7' });
   });
 
   it('keeps the stored fields and name when the caller sends neither, in both modes', async () => {
-    const id = seedTelegram();
+    const id = await seedTelegram();
     for (const mergeFields of [false, true]) {
       expect((await service.saveChannel(ALICE, { id }, { mergeFields })).ok).toBe(true);
-      expect(storage.getChannel(id)).toMatchObject({ name: 'Family', fields: { token: 'tok', chatId: '111' } });
+      expect(await storage.getChannel(id)).toMatchObject({ name: 'Family', fields: { token: 'tok', chatId: '111' } });
     }
   });
 });
@@ -95,25 +91,25 @@ describe('saveChannel: what is refused, whichever caller asks', () => {
       { mergeFields },
     );
     expect(saved).toMatchObject({ ok: false, reason: 'invalid', code: 'missingFields', missing: ['chatId'] });
-    expect(storage.getAllChannels()).toHaveLength(0);
+    expect(await storage.getAllChannels()).toHaveLength(0);
   });
 
   it.each([false, true])('a field name the adapter does not have (mergeFields=%s)', async (mergeFields) => {
-    const id = seedTelegram();
+    const id = await seedTelegram();
     const saved = await service.saveChannel(ALICE, { id, fields: { token: 'tok', chatID: '9' } }, { mergeFields });
     expect(saved).toMatchObject({ ok: false, reason: 'invalid', code: 'unknownFields' });
     expect(saved.error).toContain('"chatID"');
-    expect(storage.getChannel(id).fields.chatId).toBe('111');
+    expect((await storage.getChannel(id)).fields.chatId).toBe('111');
   });
 
   it('a channel somebody else owns', async () => {
-    const id = seedTelegram();
+    const id = await seedTelegram();
     expect(await service.saveChannel(BOB, { id, name: 'Mine now' })).toMatchObject({ ok: false, reason: 'forbidden' });
-    expect(storage.getChannel(id).name).toBe('Family');
+    expect((await storage.getChannel(id)).name).toBe('Family');
   });
 
   it('a blank name, and a create without one', async () => {
-    const id = seedTelegram();
+    const id = await seedTelegram();
     expect(await service.saveChannel(ALICE, { id, name: '  ' })).toMatchObject({ ok: false, code: 'name' });
     expect(
       await service.saveChannel(ALICE, { adapterId: 'telegram', fields: { token: 't', chatId: '1' } }),
@@ -138,20 +134,21 @@ describe('saveChannel: what is refused, whichever caller asks', () => {
 });
 
 describe('deleteChannel', () => {
-  it('checks without deleting on a dry run, then deletes', () => {
-    const id = seedTelegram();
-    expect(service.deleteChannel(ALICE, id, { dryRun: true }).ok).toBe(true);
-    expect(storage.getChannel(id)).not.toBeNull();
-    expect(service.deleteChannel(ALICE, id).ok).toBe(true);
-    expect(storage.getChannel(id)).toBeNull();
+  it('checks without deleting on a dry run, then deletes', async () => {
+    const id = await seedTelegram();
+    expect((await service.deleteChannel(ALICE, id, { dryRun: true })).ok).toBe(true);
+    expect(await storage.getChannel(id)).not.toBeNull();
+    expect((await service.deleteChannel(ALICE, id)).ok).toBe(true);
+    expect(await storage.getChannel(id)).toBeNull();
   });
 
-  it('refuses a channel a job still sends through, and names the job, even on a dry run', () => {
-    const id = seedTelegram();
-    db.prepare(
+  it('refuses a channel a job still sends through, and names the job, even on a dry run', async () => {
+    const id = await seedTelegram();
+    await db.execute(
       `INSERT INTO jobs (id, user_id, name, enabled, notification_adapter) VALUES ('j1', 'alice', 'Köln', 1, ?)`,
-    ).run(JSON.stringify([{ configuredAdapterId: id }]));
-    const refused = service.deleteChannel(ALICE, id, { dryRun: true });
+      [JSON.stringify([{ configuredAdapterId: id }])],
+    );
+    const refused = await service.deleteChannel(ALICE, id, { dryRun: true });
     expect(refused).toMatchObject({ ok: false, reason: 'conflict', code: 'inUse' });
     expect(refused.error).toContain('"Köln"');
   });
@@ -159,15 +156,15 @@ describe('deleteChannel', () => {
 
 describe('listUsableChannels', () => {
   it("lists the user's own and shared channels, never another user's private one, and no field values", async () => {
-    seedTelegram();
-    storage.upsertChannel({
+    await seedTelegram();
+    await storage.upsertChannel({
       userId: 'bob',
       adapterId: 'telegram',
       name: 'Bob only',
       fields: {},
       visibility: 'private',
     });
-    storage.upsertChannel({
+    await storage.upsertChannel({
       userId: 'bob',
       adapterId: 'telegram',
       name: 'Bob shared',
@@ -185,7 +182,7 @@ describe('listUsableChannels', () => {
 
 describe('test sends', () => {
   it('fires a stored channel with its stored fields', async () => {
-    const id = seedTelegram();
+    const id = await seedTelegram();
     expect((await service.testChannel(ALICE, id)).ok).toBe(true);
     expect(fired).toEqual([{ adapterId: 'telegram', fields: { token: 'tok', chatId: '111', messageThreadId: '7' } }]);
   });
@@ -214,7 +211,7 @@ describe('test sends', () => {
   // what answers on the server's own network: refused here, a timeout there, a status code behind
   // the next port.
   it('tells an admin why a test failed, and anyone else only that it did', async () => {
-    const id = seedTelegram();
+    const id = await seedTelegram();
     fireError = new Error('request to http://127.0.0.1:9615/ failed, reason: connect ECONNREFUSED 127.0.0.1:9615');
 
     for (const failed of [await service.testChannel(ALICE, id), await service.testDraft(ALICE, 'telegram', {})]) {
@@ -237,7 +234,7 @@ describe('demo mode', () => {
   });
 
   it('refuses a non-admin creating, changing or testing a channel', async () => {
-    const id = seedTelegram();
+    const id = await seedTelegram();
 
     const refusals = [
       await service.saveChannel(ALICE, { adapterId: 'telegram', name: 'New', fields: { token: 't', chatId: '1' } }),
@@ -249,13 +246,13 @@ describe('demo mode', () => {
     for (const refused of refusals) {
       expect(refused).toMatchObject({ ok: false, reason: 'forbidden', code: 'demoMode' });
     }
-    expect(storage.getAllChannels()).toHaveLength(1);
-    expect(storage.getChannel(id).fields.chatId).toBe('111');
+    expect(await storage.getAllChannels()).toHaveLength(1);
+    expect((await storage.getChannel(id)).fields.chatId).toBe('111');
     expect(fired).toHaveLength(0);
   });
 
   it('leaves an admin free to set up and test channels', async () => {
-    const id = seedTelegram();
+    const id = await seedTelegram();
     expect((await service.saveChannel(ALICE_AS_ADMIN, { id, fields: { token: 'tok', chatId: '222' } })).ok).toBe(true);
     expect((await service.testChannel(ALICE_AS_ADMIN, id)).ok).toBe(true);
     expect((await service.testDraft(ALICE_AS_ADMIN, 'telegram', {})).ok).toBe(true);

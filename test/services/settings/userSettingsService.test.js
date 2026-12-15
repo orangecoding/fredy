@@ -3,9 +3,8 @@
  * Licensed under Apache-2.0 with Commons Clause and Attribution/Naming Clause
  */
 
-import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { vi, describe, it, expect, beforeEach } from 'vitest';
 import path from 'path';
-import { migratedDatabase, sqliteConnectionFor } from '../../mocks/migratedDatabase.js';
 
 /*
  * The settings save the settings pages and the MCP `update_user_settings` tool share, against the
@@ -24,26 +23,23 @@ let service;
 let settingsStorage;
 
 beforeEach(async () => {
-  db = await migratedDatabase();
   demoMode = false;
   addressSave = vi.fn(async (userId, homeAddresses) => ({ ok: true, home_addresses: homeAddresses, queued: 0 }));
   vi.resetModules();
-  vi.doMock(root + '/lib/services/storage/SqliteConnection.js', () => sqliteConnectionFor(() => db));
   vi.doMock(root + '/lib/services/storage/settingsStorage.js', async (importOriginal) => ({
     ...(await importOriginal()),
     getSettings: async () => ({ demoMode }),
   }));
   vi.doMock(root + '/lib/services/settings/homeAddressService.js', () => ({ saveHomeAddresses: addressSave }));
+  db = await (await import(root + '/test/helpers/testDb.js')).createTestDb();
   service = await import(root + '/lib/services/settings/userSettingsService.js');
   settingsStorage = await import(root + '/lib/services/storage/settingsStorage.js');
-  db.exec(
+  await db.execute(
     `INSERT INTO users (id, username, password, is_admin) VALUES ('alice', 'alice', 'x', 0), ('root', 'root', 'x', 1)`,
   );
 });
 
-afterEach(() => db.close());
-
-const stored = () => settingsStorage.getUserSettings('alice');
+const stored = async () => await settingsStorage.getUserSettings('alice');
 
 const PROFILE = {
   personA: { label: 'A', primaryIncome: 3000, secondaryIncome: 0 },
@@ -53,20 +49,20 @@ const PROFILE = {
 
 describe('the profiles', () => {
   it('replaces a profile, as the settings page sends one whole', async () => {
-    settingsStorage.upsertSettings({ finance_profile: PROFILE }, 'alice');
+    await settingsStorage.upsertSettings({ finance_profile: PROFILE }, 'alice');
     await service.updateUserSettings(ALICE, { financeProfile: { livingCosts: 1000 } });
-    expect(stored().finance_profile).toEqual({ livingCosts: 1000 });
+    expect((await stored()).finance_profile).toEqual({ livingCosts: 1000 });
   });
 
   it('merges a change into the stored profile when asked to, as the MCP tool does', async () => {
-    settingsStorage.upsertSettings({ finance_profile: PROFILE }, 'alice');
+    await settingsStorage.upsertSettings({ finance_profile: PROFILE }, 'alice');
     const saved = await service.updateUserSettings(
       ALICE,
       { financeProfile: { personA: { primaryIncome: 4000 }, financing: { scenarios: [] } } },
       { mergeProfiles: true },
     );
     expect(saved.ok).toBe(true);
-    expect(stored().finance_profile).toEqual({
+    expect((await stored()).finance_profile).toEqual({
       personA: { label: 'A', primaryIncome: 4000, secondaryIncome: 0 },
       livingCosts: 900,
       financing: { equity: 50000, scenarios: [] },
@@ -74,11 +70,11 @@ describe('the profiles', () => {
   });
 
   it('clears a profile with null, and with a merge that leaves nothing in it', async () => {
-    settingsStorage.upsertSettings({ applicant_profile: { phone: '1' }, finance_profile: PROFILE }, 'alice');
+    await settingsStorage.upsertSettings({ applicant_profile: { phone: '1' }, finance_profile: PROFILE }, 'alice');
     await service.updateUserSettings(ALICE, { applicantProfile: { phone: null } }, { mergeProfiles: true });
     await service.updateUserSettings(ALICE, { financeProfile: null });
-    expect(stored().applicant_profile).toBeUndefined();
-    expect(stored().finance_profile).toBeUndefined();
+    expect((await stored()).applicant_profile).toBeUndefined();
+    expect((await stored()).finance_profile).toBeUndefined();
   });
 
   it('holds the applicant profile to its cap after the merge, since small patches add up', async () => {
@@ -86,7 +82,7 @@ describe('the profiles', () => {
     await service.updateUserSettings(ALICE, { applicantProfile: { a: half } });
     const saved = await service.updateUserSettings(ALICE, { applicantProfile: { b: half } }, { mergeProfiles: true });
     expect(saved).toMatchObject({ ok: false, reason: 'invalid' });
-    expect(stored().applicant_profile).toEqual({ a: half });
+    expect((await stored()).applicant_profile).toEqual({ a: half });
   });
 
   it('refuses a profile that is not an object', async () => {
@@ -99,14 +95,14 @@ describe('all or nothing', () => {
   it('stores none of a patch when one key is refused', async () => {
     const saved = await service.updateUserSettings(ALICE, { language: 'de', theme: 'pink' });
     expect(saved).toMatchObject({ ok: false, reason: 'invalid' });
-    expect(stored().language).toBeUndefined();
+    expect((await stored()).language).toBeUndefined();
   });
 
   it('stores none of the rest when the address save refuses the list', async () => {
     addressSave.mockResolvedValueOnce({ ok: false, reason: 'invalid', error: 'Each address needs its own name.' });
     const saved = await service.updateUserSettings(ALICE, { language: 'de', homeAddresses: [{}, {}] });
     expect(saved).toEqual({ ok: false, reason: 'invalid', error: 'Each address needs its own name.' });
-    expect(stored().language).toBeUndefined();
+    expect((await stored()).language).toBeUndefined();
   });
 
   it('refuses a setting it does not know', async () => {
@@ -133,7 +129,7 @@ describe('language and theme', () => {
     expect(first.changes).toEqual({ language: 'de', theme: { value: 'light', previous: 'dark' } });
     const second = await service.updateUserSettings(ALICE, { theme: 'dark' });
     expect(second.changes.theme).toEqual({ value: 'dark', previous: 'light' });
-    expect(stored()).toMatchObject({ language: 'de', theme: 'dark' });
+    expect(await stored()).toMatchObject({ language: 'de', theme: 'dark' });
   });
 });
 
@@ -141,10 +137,10 @@ describe('the country', () => {
   // Any country a shipped provider declares, read off the providers rather than a hand-kept list.
   it('stores a country a provider covers, and clears it with null', async () => {
     expect((await service.updateUserSettings(ALICE, { country: 'nl' })).ok).toBe(true);
-    expect(stored().country).toBe('nl');
+    expect((await stored()).country).toBe('nl');
 
     expect((await service.updateUserSettings(ALICE, { country: null })).ok).toBe(true);
-    expect(stored().country).toBeUndefined();
+    expect((await stored()).country).toBeUndefined();
   });
 
   it('refuses a country no provider covers, and anything that is no country code', async () => {
@@ -153,7 +149,7 @@ describe('the country', () => {
       expect(saved.ok, String(country)).toBe(false);
       expect(saved.reason, String(country)).toBe('invalid');
     }
-    expect(stored()?.country).toBeUndefined();
+    expect((await stored())?.country).toBeUndefined();
   });
 
   it('is not locked by demo mode, like the language', async () => {

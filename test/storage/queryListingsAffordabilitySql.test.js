@@ -3,8 +3,7 @@
  * Licensed under Apache-2.0 with Commons Clause and Attribution/Naming Clause
  */
 
-import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
-import Database from 'better-sqlite3';
+import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { affordabilityBandFor } from '../../lib/services/finance/listingFilter.js';
 import { rentThresholds, verdictForRent } from '../../lib/services/finance/affordability.js';
 
@@ -23,13 +22,6 @@ import { rentThresholds, verdictForRent } from '../../lib/services/finance/affor
 let db;
 
 // The connection singleton is replaced by a thin adapter over a real database handle.
-vi.mock('../../lib/services/storage/SqliteConnection.js', () => ({
-  default: {
-    query: (sql, params) => db.prepare(sql).all(params ?? {}),
-    execute: (sql, params) => db.prepare(sql).run(params ?? {}),
-    withTransaction: (fn) => db.transaction(fn)(db),
-  },
-}));
 vi.mock('../../lib/services/similarity-check/similarityCache.js', () => ({ removeEntry: vi.fn() }));
 
 const USER = 'user-1';
@@ -53,126 +45,71 @@ const RENT_LISTINGS = [
   { id: 'rent-far', price: 3000 },
 ];
 
-describe('queryListings affordability band against real SQLite', () => {
+describe('queryListings affordability band against a real database', () => {
   let listingsStorage;
 
   beforeEach(async () => {
-    db = new Database(':memory:');
-    db.exec(`
-      CREATE TABLE jobs (
-        id TEXT PRIMARY KEY,
-        user_id TEXT,
-        name TEXT,
-        shared_with_user TEXT DEFAULT '[]',
-        deal_type TEXT
-      );
-      CREATE TABLE listings (
-        id TEXT PRIMARY KEY,
-        job_id TEXT,
-        price REAL,
-        currency TEXT NOT NULL DEFAULT 'EUR',
-        charges_included INTEGER,
-        charges REAL,
-        size REAL,
-        title TEXT,
-        address TEXT,
-        provider TEXT,
-        link TEXT,
-        status TEXT,
-        distances TEXT,
-        created_at INTEGER DEFAULT 0,
-        published_at INTEGER,
-        is_active INTEGER DEFAULT 1,
-        manually_deleted INTEGER DEFAULT 0
-      );
-      CREATE TABLE watch_list (id TEXT PRIMARY KEY, listing_id TEXT, user_id TEXT);
-      CREATE TABLE listing_attachments (
-        id TEXT PRIMARY KEY,
-        listing_id TEXT NOT NULL,
-        filename TEXT,
-        mime_type TEXT,
-        size INTEGER,
-        content BLOB,
-        created_at INTEGER
-      );
-      -- Empty, but it has to exist: every listing page reads the travel times of the rows it
-      -- returned, so a query against a schema without this table fails before it can be asserted on.
-      CREATE TABLE listing_travel_times (
-        listing_id TEXT NOT NULL,
-        label TEXT NOT NULL,
-        origin_lat REAL,
-        origin_lng REAL,
-        transit_minutes INTEGER,
-        transit_transfers INTEGER,
-        car_minutes INTEGER,
-        car_distance_meters INTEGER,
-        car_geometry TEXT,
-        bike_minutes INTEGER,
-        walk_minutes INTEGER,
-        is_estimate INTEGER NOT NULL DEFAULT 1,
-        reference_time INTEGER,
-        computed_at INTEGER,
-        PRIMARY KEY (listing_id, label)
-      );
-    `);
+    vi.resetModules();
+    const { addUsers, createTestDb } = await import('../helpers/testDb.js');
+    db = await createTestDb();
+    await addUsers(USER);
 
-    const insertJob = db.prepare(
-      `INSERT INTO jobs (id, user_id, name, shared_with_user, deal_type) VALUES (?, ?, ?, '[]', ?)`,
-    );
-    insertJob.run('job-buy', USER, 'Buying job', 'buy');
-    insertJob.run('job-rent', USER, 'Renting job', 'rent');
+    const insertJob = (...values) =>
+      db.execute(`INSERT INTO jobs (id, user_id, name, shared_with_user, deal_type) VALUES (?, ?, ?, '[]', ?)`, values);
+    await insertJob('job-buy', USER, 'Buying job', 'buy');
+    await insertJob('job-rent', USER, 'Renting job', 'rent');
 
-    const insertListing = db.prepare(`INSERT INTO listings (id, job_id, price, title) VALUES (?, ?, ?, ?)`);
+    const insertListing = (...values) =>
+      db.execute(`INSERT INTO listings (id, job_id, price, title) VALUES (?, ?, ?, ?)`, values);
     for (const row of BUY_LISTINGS) {
-      insertListing.run(row.id, 'job-buy', row.price, row.id);
+      await insertListing(row.id, 'job-buy', row.price, row.id);
     }
     for (const row of RENT_LISTINGS) {
-      insertListing.run(row.id, 'job-rent', row.price, row.id);
+      await insertListing(row.id, 'job-rent', row.price, row.id);
     }
 
-    vi.resetModules();
     listingsStorage = await import('../../lib/services/storage/listingsStorage.js');
   });
 
-  afterEach(() => db.close());
-
   /** @returns {string[]} The ids the query returned, sorted for a stable comparison. */
-  const idsFor = (affordabilityBand) =>
-    listingsStorage
-      .queryListings({ userId: USER, pageSize: 100, affordabilityBand })
-      .result.map((row) => row.id)
+  const idsFor = async (affordabilityBand) =>
+    (await listingsStorage.queryListings({ userId: USER, pageSize: 100, affordabilityBand })).result
+      .map((row) => row.id)
       .sort();
 
-  it('binds the interpolated parameter names without throwing', () => {
-    // The regression this whole file exists for: a name SQLite rejects would raise here.
-    expect(() =>
+  it('binds the interpolated parameter names without throwing', async () => {
+    // The regression this whole file exists for: a name the database rejects would raise here.
+    await expect(
       idsFor({
         buy: { min: 30000, minExclusive: 263511.69669265934, max: 290000 },
         rent: { minExclusive: 0, max: 1120 },
       }),
-    ).not.toThrow();
+    ).resolves.toBeInstanceOf(Array);
   });
 
-  it('applies each window only to listings of its own deal type', () => {
-    const ids = idsFor({ buy: { min: 30000, max: 263511.69669265934 }, rent: { minExclusive: 0, max: 1120 } });
+  it('applies each window only to listings of its own deal type', async () => {
+    const ids = await idsFor({ buy: { min: 30000, max: 263511.69669265934 }, rent: { minExclusive: 0, max: 1120 } });
 
     // Buy rows judged by the buy window, rent rows by the rent window, and neither leaks into
     // the other despite sharing the one price column.
     expect(ids).toEqual(['buy-at-ceiling', 'buy-cheap', 'rent-at-ceiling', 'rent-cheap']);
   });
 
-  it('drops listings of a deal type whose profile half is missing', () => {
-    expect(idsFor({ buy: { min: 30000, max: 263511.69669265934 }, rent: null })).toEqual([
+  it('drops listings of a deal type whose profile half is missing', async () => {
+    expect(await idsFor({ buy: { min: 30000, max: 263511.69669265934 }, rent: null })).toEqual([
       'buy-at-ceiling',
       'buy-cheap',
     ]);
-    expect(idsFor({ buy: null, rent: { minExclusive: 0, max: 1120 } })).toEqual(['rent-at-ceiling', 'rent-cheap']);
+    expect(await idsFor({ buy: null, rent: { minExclusive: 0, max: 1120 } })).toEqual([
+      'rent-at-ceiling',
+      'rent-cheap',
+    ]);
   });
 
-  it('keeps a price in the fractional gap findable, matching the verdict chip', () => {
+  it('keeps a price in the fractional gap findable, matching the verdict chip', async () => {
     // A price above the affordable ceiling but below ceiling+1 gets a "stretch" chip, so the
     // stretch filter has to return it. The old inclusive `ceiling + 1` bound lost exactly this.
-    const ids = idsFor({
+    const ids = await idsFor({
       buy: { min: 30000, minExclusive: 263511.69669265934, max: 290000 },
       rent: { minExclusive: 1120, max: 1250 },
     });
@@ -183,23 +120,23 @@ describe('queryListings affordability band against real SQLite', () => {
     expect(ids).not.toContain('rent-at-ceiling');
   });
 
-  it('honours an open-ended upper bound instead of matching nothing', () => {
-    const ids = idsFor({ buy: { min: 30000, minExclusive: 290000, max: null }, rent: null });
+  it('honours an open-ended upper bound instead of matching nothing', async () => {
+    const ids = await idsFor({ buy: { min: 30000, minExclusive: 290000, max: null }, rent: null });
     expect(ids).toEqual(['buy-far']);
   });
 
-  it('excludes rows without a price, which can never carry a verdict', () => {
-    const ids = idsFor({ buy: { min: 0, max: 1000000 }, rent: null });
+  it('excludes rows without a price, which can never carry a verdict', async () => {
+    const ids = await idsFor({ buy: { min: 0, max: 1000000 }, rent: null });
     expect(ids).not.toContain('buy-no-price');
   });
 
-  it('keeps the purchase floor, so a rental-priced row in a buy job is not judged', () => {
-    const ids = idsFor({ buy: { min: 30000, max: 1000000 }, rent: null });
+  it('keeps the purchase floor, so a rental-priced row in a buy job is not judged', async () => {
+    const ids = await idsFor({ buy: { min: 30000, max: 1000000 }, rent: null });
     expect(ids).not.toContain('buy-rental-priced');
   });
 
-  it('composes with an explicit price range rather than overwriting it', () => {
-    const result = listingsStorage.queryListings({
+  it('composes with an explicit price range rather than overwriting it', async () => {
+    const result = await listingsStorage.queryListings({
       userId: USER,
       pageSize: 100,
       minPrice: 200000,
@@ -210,83 +147,82 @@ describe('queryListings affordability band against real SQLite', () => {
   });
 
   describe('with listings in another currency', () => {
-    beforeEach(() => {
-      db.prepare(`INSERT INTO listings (id, job_id, price, currency, title) VALUES (?, ?, ?, ?, ?)`).run(
+    beforeEach(async () => {
+      await db.execute(`INSERT INTO listings (id, job_id, price, currency, title) VALUES (?, ?, ?, ?, ?)`, [
         'buy-francs',
         'job-buy',
         120000,
         'CHF',
         'buy-francs',
-      );
+      ]);
     });
 
-    const query = (filters) => listingsStorage.queryListings({ userId: USER, pageSize: 100, ...filters });
-    const ids = (filters) =>
-      query(filters)
-        .result.map((row) => row.id)
-        .sort();
+    const query = async (filters) => await listingsStorage.queryListings({ userId: USER, pageSize: 100, ...filters });
+    const ids = async (filters) => (await query(filters)).result.map((row) => row.id).sort();
 
-    it('carries the currency on every row', () => {
-      const byId = Object.fromEntries(query({}).result.map((row) => [row.id, row.currency]));
+    it('carries the currency on every row', async () => {
+      const byId = Object.fromEntries((await query({})).result.map((row) => [row.id, row.currency]));
       expect(byId['buy-francs']).toBe('CHF');
       expect(byId['buy-cheap']).toBe('EUR');
     });
 
-    it('never counts francs as affordable in euros', () => {
-      expect(idsFor({ buy: { min: 30000, max: 130000 }, rent: null })).toEqual(['buy-cheap']);
+    it('never counts francs as affordable in euros', async () => {
+      expect(await idsFor({ buy: { min: 30000, max: 130000 }, rent: null })).toEqual(['buy-cheap']);
     });
 
-    it('takes a price range only once the selection is down to one currency', () => {
-      expect(() => query({ minPrice: 100000 })).toThrow('Select one currency before filtering by price.');
-      expect(ids({ minPrice: 100000, currencyFilter: 'CHF' })).toEqual(['buy-francs']);
-      expect(ids({ minPrice: 100000, maxPrice: 130000, currencyFilter: 'EUR' })).toEqual(['buy-cheap']);
+    it('takes a price range only once the selection is down to one currency', async () => {
+      await expect(query({ minPrice: 100000 })).rejects.toThrow('Select one currency before filtering by price.');
+      expect(await ids({ minPrice: 100000, currencyFilter: 'CHF' })).toEqual(['buy-francs']);
+      expect(await ids({ minPrice: 100000, maxPrice: 130000, currencyFilter: 'EUR' })).toEqual(['buy-cheap']);
     });
 
-    it('needs no currency of its own when the band has already narrowed to euros', () => {
+    it('needs no currency of its own when the band has already narrowed to euros', async () => {
       const band = { buy: { min: 30000, max: 130000 }, rent: null };
-      expect(ids({ minPrice: 100000, affordabilityBand: band })).toEqual(['buy-cheap']);
+      expect(await ids({ minPrice: 100000, affordabilityBand: band })).toEqual(['buy-cheap']);
     });
   });
 
-  it('reports a total that matches the filtered rows, so pagination stays honest', () => {
+  it('reports a total that matches the filtered rows, so pagination stays honest', async () => {
     const band = { buy: { min: 30000, max: 263511.69669265934 }, rent: { minExclusive: 0, max: 1120 } };
-    const result = listingsStorage.queryListings({ userId: USER, pageSize: 100, affordabilityBand: band });
+    const result = await listingsStorage.queryListings({ userId: USER, pageSize: 100, affordabilityBand: band });
     expect(result.totalNumber).toBe(result.result.length);
     expect(result.totalNumber).toBe(4);
   });
 
-  it('exposes the job deal type on each row for the verdict chips', () => {
-    const result = listingsStorage.queryListings({ userId: USER, pageSize: 100 });
+  it('exposes the job deal type on each row for the verdict chips', async () => {
+    const result = await listingsStorage.queryListings({ userId: USER, pageSize: 100 });
     const byId = Object.fromEntries(result.result.map((row) => [row.id, row.dealType]));
     expect(byId['buy-cheap']).toBe('buy');
     expect(byId['rent-cheap']).toBe('rent');
   });
 
-  it('lets a shared user open a listing but rejects a foreign listing', () => {
-    db.prepare(`INSERT INTO jobs (id, user_id, name, shared_with_user, deal_type) VALUES (?, ?, ?, ?, 'rent')`).run(
+  it('lets a shared user open a listing but rejects a foreign listing', async () => {
+    await db.execute(
+      `INSERT INTO users (id, username, password) VALUES ('owner-2', 'owner-2', 'x'), ('owner-3', 'owner-3', 'x')`,
+    );
+    await db.execute(`INSERT INTO jobs (id, user_id, name, shared_with_user, deal_type) VALUES (?, ?, ?, ?, 'rent')`, [
       'job-shared',
       'owner-2',
       'Shared job',
       JSON.stringify([USER]),
+    ]);
+    await db.execute(
+      `INSERT INTO jobs (id, user_id, name, shared_with_user, deal_type) VALUES (?, ?, ?, '[]', 'rent')`,
+      ['job-foreign', 'owner-3', 'Foreign job'],
     );
-    db.prepare(`INSERT INTO jobs (id, user_id, name, shared_with_user, deal_type) VALUES (?, ?, ?, '[]', 'rent')`).run(
-      'job-foreign',
-      'owner-3',
-      'Foreign job',
-    );
-    db.prepare(`INSERT INTO listings (id, job_id, price, title) VALUES (?, ?, 900, ?)`).run(
+    await db.execute(`INSERT INTO listings (id, job_id, price, title) VALUES (?, ?, 900, ?)`, [
       'shared-listing',
       'job-shared',
       'Shared listing',
-    );
-    db.prepare(`INSERT INTO listings (id, job_id, price, title) VALUES (?, ?, 900, ?)`).run(
+    ]);
+    await db.execute(`INSERT INTO listings (id, job_id, price, title) VALUES (?, ?, 900, ?)`, [
       'foreign-listing',
       'job-foreign',
       'Foreign listing',
-    );
+    ]);
 
-    expect(listingsStorage.getListingById('shared-listing', USER)?.id).toBe('shared-listing');
-    expect(listingsStorage.getListingById('foreign-listing', USER)).toBeNull();
+    expect((await listingsStorage.getListingById('shared-listing', USER))?.id).toBe('shared-listing');
+    expect(await listingsStorage.getListingById('foreign-listing', USER)).toBeNull();
   });
 
   /*
@@ -313,17 +249,19 @@ describe('queryListings affordability band against real SQLite', () => {
 
     const split = (cold, withCharges) => ({ buy: null, rent: { ...cold, chargesIncluded: withCharges } });
 
-    beforeEach(() => {
-      const insert = db.prepare(
-        `INSERT INTO listings (id, job_id, price, charges_included, title) VALUES (?, 'job-rent', ?, ?, ?)`,
-      );
+    beforeEach(async () => {
+      const insert = (...values) =>
+        db.execute(
+          `INSERT INTO listings (id, job_id, price, charges_included, title) VALUES (?, 'job-rent', ?, ?, ?)`,
+          values,
+        );
       for (const row of CHARGES_LISTINGS) {
-        insert.run(row.id, row.price, row.chargesIncluded, row.id);
+        await insert(row.id, row.price, row.chargesIncluded, row.id);
       }
     });
 
-    it('holds it against the warm window, and every other rent against the cold one', () => {
-      expect(idsFor(split({ minExclusive: 0, max: 1120 }, { minExclusive: 0, max: 1400 }))).toEqual([
+    it('holds it against the warm window, and every other rent against the cold one', async () => {
+      expect(await idsFor(split({ minExclusive: 0, max: 1120 }, { minExclusive: 0, max: 1400 }))).toEqual([
         'cc-at-ceiling',
         'cc-cheap',
         'rent-at-ceiling',
@@ -331,24 +269,24 @@ describe('queryListings affordability band against real SQLite', () => {
       ]);
     });
 
-    it('finds the stretch band on either basis, with the fractional gap on both', () => {
-      expect(idsFor(split({ minExclusive: 1120, max: 1280 }, { minExclusive: 1400, max: 1600 }))).toEqual([
+    it('finds the stretch band on either basis, with the fractional gap on both', async () => {
+      expect(await idsFor(split({ minExclusive: 1120, max: 1280 }, { minExclusive: 1400, max: 1600 }))).toEqual([
         'cc-in-gap',
         'rent-in-gap',
         'rent-stretch',
       ]);
     });
 
-    it('finds the open-ended top band on either basis', () => {
-      expect(idsFor(split({ minExclusive: 1280, max: null }, { minExclusive: 1600, max: null }))).toEqual([
+    it('finds the open-ended top band on either basis', async () => {
+      expect(await idsFor(split({ minExclusive: 1280, max: null }, { minExclusive: 1600, max: null }))).toEqual([
         'cc-far',
         'hc-1300',
         'rent-far',
       ]);
     });
 
-    it('still judges every row of the deal type by a window that carries no split', () => {
-      expect(idsFor({ buy: null, rent: { minExclusive: 0, max: 1400 } })).toEqual([
+    it('still judges every row of the deal type by a window that carries no split', async () => {
+      expect(await idsFor({ buy: null, rent: { minExclusive: 0, max: 1400 } })).toEqual([
         'cc-at-ceiling',
         'cc-cheap',
         'hc-1300',
@@ -359,8 +297,8 @@ describe('queryListings affordability band against real SQLite', () => {
       ]);
     });
 
-    it('reports a total that matches the split rows, so pagination stays honest', () => {
-      const result = listingsStorage.queryListings({
+    it('reports a total that matches the split rows, so pagination stays honest', async () => {
+      const result = await listingsStorage.queryListings({
         userId: USER,
         pageSize: 100,
         affordabilityBand: split({ minExclusive: 0, max: 1120 }, { minExclusive: 0, max: 1400 }),
@@ -371,9 +309,9 @@ describe('queryListings affordability band against real SQLite', () => {
     // The whole point of the split: a listing's chip and the filter that found it read the same
     // yardstick. Derived here from a real profile rather than from literal windows, so a band and a
     // verdict that drift apart fail no matter which of the two moved.
-    it('agrees with the verdict chip for every rent, band by band', () => {
+    it('agrees with the verdict chip for every rent, band by band', async () => {
       const thresholds = rentThresholds(HOUSEHOLD);
-      const rents = db.prepare(`SELECT id, price, charges_included FROM listings WHERE job_id = 'job-rent'`).all();
+      const rents = await db.query(`SELECT id, price, charges_included FROM listings WHERE job_id = 'job-rent'`);
 
       for (const band of ['affordable', 'stretch', 'unaffordable']) {
         const expected = rents
@@ -382,16 +320,16 @@ describe('queryListings affordability band against real SQLite', () => {
           )
           .map((row) => row.id)
           .sort();
-        expect(idsFor(affordabilityBandFor(band, HOUSEHOLD)), band).toEqual(expected);
+        expect(await idsFor(affordabilityBandFor(band, HOUSEHOLD)), band).toEqual(expected);
       }
     });
 
-    it('hands the rent basis to the UI with every row', () => {
-      const row = listingsStorage
-        .queryListings({ userId: USER, pageSize: 100 })
-        .result.find((r) => r.id === 'cc-cheap');
+    it('hands the rent basis to the UI with every row', async () => {
+      const row = (await listingsStorage.queryListings({ userId: USER, pageSize: 100 })).result.find(
+        (r) => r.id === 'cc-cheap',
+      );
       expect(row).toMatchObject({ charges_included: 1, charges: null });
-      expect(listingsStorage.getListingById('cc-cheap', USER)).toMatchObject({ charges_included: 1 });
+      expect(await listingsStorage.getListingById('cc-cheap', USER)).toMatchObject({ charges_included: 1 });
     });
   });
 });

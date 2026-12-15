@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { canAccessJob, canModifyJob, SHARED_WITH_USER_SQL } from '../../lib/services/security/access.js';
+import { canAccessJob, canModifyJob, sharedWithUserSql } from '../../lib/services/security/access.js';
 
 const owner = { id: 'u1', isAdmin: false };
 const stranger = { id: 'u2', isAdmin: false };
@@ -78,9 +78,17 @@ describe('ownership comparison never matches on absent ids', () => {
   });
 });
 
-describe('SHARED_WITH_USER_SQL', () => {
+describe('sharedWithUserSql', () => {
   it('expresses the same rule set-wise, for the queries that filter rather than decide', () => {
-    expect(SHARED_WITH_USER_SQL).toContain('j.user_id = @userId');
-    expect(SHARED_WITH_USER_SQL).toContain('json_each(j.shared_with_user)');
+    for (const dialect of ['sqlite', 'postgres']) {
+      expect(sharedWithUserSql(dialect)).toContain('j.user_id = @userId');
+      expect(sharedWithUserSql(dialect)).toMatch(/\(\(?j\.shared_with_user\)?(::jsonb)?\) AS je/);
+    }
+  });
+
+  it('reads the table and the user from where the query says', () => {
+    const sql = sharedWithUserSql('sqlite', 'scoped_job', '?');
+    expect(sql).toContain('scoped_job.user_id = ?');
+    expect(sql).toContain('json_each(scoped_job.shared_with_user)');
   });
 });

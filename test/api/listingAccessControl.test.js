@@ -6,7 +6,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /**
- * Listing id -> owning user, plus who the owning job is shared with. The SqliteConnection double
+ * Listing id -> owning user, plus who the owning job is shared with. The db.js double
  * answers the access query out of this, so a test only has to describe ownership.
  * @type {Record<string, {owner: string, sharedWith: string[]}>}
  */
@@ -20,6 +20,7 @@ const LISTINGS = {
 const executed = [];
 
 const sqliteMock = {
+  get: async (sql, params) => (await sqliteMock.query(sql, params))?.[0],
   execute: (sql, params) => {
     executed.push({ sql, params });
     return { changes: 1 };
@@ -34,61 +35,64 @@ const sqliteMock = {
       .filter((id) => LISTINGS[id] && (LISTINGS[id].owner === userId || LISTINGS[id].sharedWith.includes(userId)))
       .map((id) => ({ id }));
   },
-  withTransaction: (cb) => cb({ prepare: () => ({ run: () => ({ changes: 1 }) }) }),
+  withTransaction: (callback) => callback(sqliteMock),
 };
 
-vi.mock('../../lib/services/storage/SqliteConnection.js', () => ({ default: sqliteMock }));
+vi.mock('../../lib/services/storage/db.js', () => ({ default: sqliteMock }));
 vi.mock('../../lib/services/similarity-check/similarityCache.js', () => ({ removeEntry: vi.fn() }));
 
 const { filterListingIdsForUser, userCanAccessListing } = await import('../../lib/services/storage/listingsStorage.js');
 
 describe('listing access control', () => {
   describe('filterListingIdsForUser', () => {
-    it('keeps listings the user owns', () => {
-      expect(filterListingIdsForUser(['mine-1', 'mine-2'], 'alice')).toEqual(['mine-1', 'mine-2']);
+    it('keeps listings the user owns', async () => {
+      expect(await filterListingIdsForUser(['mine-1', 'mine-2'], 'alice')).toEqual(['mine-1', 'mine-2']);
     });
 
-    it('keeps listings from a job shared with the user', () => {
-      expect(filterListingIdsForUser(['shared-with-me'], 'alice')).toEqual(['shared-with-me']);
+    it('keeps listings from a job shared with the user', async () => {
+      expect(await filterListingIdsForUser(['shared-with-me'], 'alice')).toEqual(['shared-with-me']);
     });
 
-    it('drops listings belonging to someone else', () => {
-      expect(filterListingIdsForUser(['someone-elses'], 'alice')).toEqual([]);
+    it('drops listings belonging to someone else', async () => {
+      expect(await filterListingIdsForUser(['someone-elses'], 'alice')).toEqual([]);
     });
 
-    it('drops unknown ids', () => {
-      expect(filterListingIdsForUser(['does-not-exist'], 'alice')).toEqual([]);
+    it('drops unknown ids', async () => {
+      expect(await filterListingIdsForUser(['does-not-exist'], 'alice')).toEqual([]);
     });
 
-    it('returns only the accessible part of a mixed batch', () => {
-      expect(filterListingIdsForUser(['mine-1', 'someone-elses', 'mine-2'], 'alice')).toEqual(['mine-1', 'mine-2']);
+    it('returns only the accessible part of a mixed batch', async () => {
+      expect(await filterListingIdsForUser(['mine-1', 'someone-elses', 'mine-2'], 'alice')).toEqual([
+        'mine-1',
+        'mine-2',
+      ]);
     });
 
-    it('lets an admin through without a query', () => {
-      expect(filterListingIdsForUser(['someone-elses'], 'carol', true)).toEqual(['someone-elses']);
+    it('lets an admin through without a query', async () => {
+      expect(await filterListingIdsForUser(['someone-elses'], 'carol', true)).toEqual(['someone-elses']);
     });
 
-    it('returns nothing without a user', () => {
-      expect(filterListingIdsForUser(['mine-1'], null)).toEqual([]);
-      expect(filterListingIdsForUser(['mine-1'], undefined)).toEqual([]);
+    it('returns nothing without a user', async () => {
+      expect(await filterListingIdsForUser(['mine-1'], null)).toEqual([]);
+      expect(await filterListingIdsForUser(['mine-1'], undefined)).toEqual([]);
     });
 
-    it('handles empty and malformed input', () => {
-      expect(filterListingIdsForUser([], 'alice')).toEqual([]);
-      expect(filterListingIdsForUser(null, 'alice')).toEqual([]);
-      expect(filterListingIdsForUser(['', null, 42], 'alice')).toEqual([]);
+    it('handles empty and malformed input', async () => {
+      expect(await filterListingIdsForUser([], 'alice')).toEqual([]);
+      expect(await filterListingIdsForUser(null, 'alice')).toEqual([]);
+      expect(await filterListingIdsForUser(['', null, 42], 'alice')).toEqual([]);
     });
 
-    it('de-duplicates ids', () => {
-      expect(filterListingIdsForUser(['mine-1', 'mine-1'], 'alice')).toEqual(['mine-1']);
+    it('de-duplicates ids', async () => {
+      expect(await filterListingIdsForUser(['mine-1', 'mine-1'], 'alice')).toEqual(['mine-1']);
     });
 
-    it('chunks a batch larger than the SQLite parameter limit', () => {
+    it('chunks a batch larger than the SQLite parameter limit', async () => {
       const ids = Array.from({ length: 1200 }, (_, i) => `bulk-${i}`);
       for (const id of ids) LISTINGS[id] = { owner: 'alice', sharedWith: [] };
       try {
         // 1200 ids at 500 per chunk is three statements, none anywhere near SQLITE_MAX_VARIABLE_NUMBER.
-        expect(filterListingIdsForUser(ids, 'alice')).toHaveLength(1200);
+        expect(await filterListingIdsForUser(ids, 'alice')).toHaveLength(1200);
       } finally {
         for (const id of ids) delete LISTINGS[id];
       }
@@ -101,8 +105,8 @@ describe('listing access control', () => {
       ['shared-with-me', 'alice', false, true],
       ['someone-elses', 'alice', false, false],
       ['someone-elses', 'alice', true, true],
-    ])('listing %s for %s (admin=%s) -> %s', (id, userId, isAdmin, expected) => {
-      expect(userCanAccessListing(id, userId, isAdmin)).toBe(expected);
+    ])('listing %s for %s (admin=%s) -> %s', async (id, userId, isAdmin, expected) => {
+      expect(await userCanAccessListing(id, userId, isAdmin)).toBe(expected);
     });
   });
 
@@ -136,7 +140,7 @@ describe('listing access control', () => {
     beforeEach(async () => {
       executed.length = 0;
       vi.resetModules();
-      vi.doMock('../../lib/services/storage/SqliteConnection.js', () => ({ default: sqliteMock }));
+      vi.doMock('../../lib/services/storage/db.js', () => ({ default: sqliteMock }));
       vi.doMock('../../lib/services/similarity-check/similarityCache.js', () => ({ removeEntry: vi.fn() }));
       vi.doMock('../../lib/api/security.js', () => ({ isAdmin: () => false }));
       vi.doMock('../../lib/services/storage/settingsStorage.js', () => ({

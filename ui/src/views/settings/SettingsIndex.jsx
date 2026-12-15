@@ -12,7 +12,7 @@ import { availableLanguages, useTranslation } from '../../services/i18n/i18n.jsx
 import { useSelector } from '../../services/state/store.js';
 import { normalizeTheme } from '../../services/theme/theme.js';
 import { SETTINGS_PAGE_ICONS } from './settingsPageIcons.js';
-import { ADMIN_SETTINGS_PAGES, userSettingsPagesFor } from './settingsPages.js';
+import { adminSettingsPagesFor, userSettingsPagesFor } from './settingsPages.js';
 
 import './SettingsIndex.less';
 
@@ -106,7 +106,7 @@ export default function SettingsIndex({ focus = 'user' }) {
             </h2>
             <span className="settingsIndex__scope">{t('settings.indexInstanceScope')}</span>
           </header>
-          {ADMIN_SETTINGS_PAGES.map((page) =>
+          {adminSettingsPagesFor({ demoMode }).map((page) =>
             page.path === '/admin/debug' && debugOn ? (
               <Row key={page.path} page={page} state={t('settings.indexDebugOn')} alert />
             ) : (

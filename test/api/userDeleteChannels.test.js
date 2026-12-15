@@ -27,11 +27,11 @@ const { usedByOthers } = await import('../../lib/api/routes/userRoute.js');
 
 describe('deleting a user whose channels other jobs use', () => {
   // The channels go with the user. Bob's job would keep finding listings and notify nobody.
-  it("names the other users' jobs that would lose a channel", () => {
-    expect(usedByOthers('alice')).toEqual([{ id: 'job-bob', name: 'Bob search' }]);
+  it("names the other users' jobs that would lose a channel", async () => {
+    expect(await usedByOthers('alice')).toEqual([{ id: 'job-bob', name: 'Bob search' }]);
   });
 
-  it("does not count the user's own jobs, which go with them", () => {
-    expect(usedByOthers('bob')).toEqual([]);
+  it("does not count the user's own jobs, which go with them", async () => {
+    expect(await usedByOthers('bob')).toEqual([]);
   });
 });

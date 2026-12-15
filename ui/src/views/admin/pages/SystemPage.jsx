@@ -29,9 +29,9 @@ const PROXY_AUTH_FIELDS = [
 
 /**
  * How the instance runs: the port it listens on, where it thinks it lives, how long a session
- * lasts, how long listings are kept, where the database file is.
+ * lasts, how long listings are kept. The database has its own page, Administration, Database.
  *
- * Five groups and six cards, where this was ten cards in a row. Seven of those ten held a single
+ * Four groups and five cards, where this was ten cards in a row. Seven of those ten held a single
  * input, and their help text alone came to some 450 words of permanently visible prose - read once
  * by whoever set the instance up, and in the way on every visit afterwards.
  *
@@ -39,9 +39,9 @@ const PROXY_AUTH_FIELDS = [
  * group title and the card title already say what the card is about, and a suffix inside the box
  * says the rest: "14 Tage", "10 MB", "20 Dateien" read as a sentence across the row, where a
  * label column beside them would have repeated the card title three times. One mark per card
- * carries the explanation. Where a field has no suffix to speak for it - the port, the base URL,
- * the database path - the control carries an `aria-label`, so nothing is lost to a reader who
- * cannot see the card title above it.
+ * carries the explanation. Where a field has no suffix to speak for it - the port, the base URL -
+ * the control carries an `aria-label`, so nothing is lost to a reader who cannot see the card title
+ * above it.
  *
  * The standing introduction that used to carry the structure goes with the ten cards: it was a
  * crutch for the grouping that was missing.
@@ -170,32 +170,6 @@ export default function SystemPage() {
               formatter={(value) => `${value}`.replace(/\D/g, '')}
               onChange={(value) => setField('listingAttachmentMaxPerListing', value)}
               suffix={t('settings.listingAttachmentMaxPerListingSuffix')}
-            />
-          </span>
-        </div>
-      </SegmentPart>
-
-      <div className="settingsShell__groupTitle">{t('admin.system.groupDatabase')}</div>
-      <SegmentPart
-        name={t('admin.system.cardStorage')}
-        helpText={t('settings.sqlitePathHelp')}
-        helpMode="popover"
-        action={restartFlag}
-      >
-        {/* Nicht hinter die Marke: eine Warnung, die man aufklappen muss, ist keine. */}
-        <span className="settingsShell__helpWarning">
-          <IconAlertTriangle size="small" />
-          <span>{t('settings.sqlitePathWarning')}</span>
-        </span>
-
-        <div className="adminRow">
-          <span className="adminRow__control adminRow__control--grow">
-            <Input
-              type="text"
-              aria-label={t('settings.sqlitePath')}
-              placeholder={t('settings.sqlitePathPlaceholder')}
-              value={form.sqlitepath}
-              onChange={(value) => setField('sqlitepath', value)}
             />
           </span>
         </div>

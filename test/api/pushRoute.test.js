@@ -7,16 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import Fastify from 'fastify';
 import { up as createPushTable } from '../../lib/services/storage/migrations/sql/62.push-subscriptions.js';
+import { facadeOver } from '../helpers/testDb.js';
 
 let db;
 
-vi.mock('../../lib/services/storage/SqliteConnection.js', () => ({
-  default: {
-    query: (sql, params = {}) => db.prepare(sql).all(params),
-    execute: (sql, params = {}) => db.prepare(sql).run(params),
-    withTransaction: (cb) => db.transaction(() => cb(db))(),
-  },
-}));
 vi.mock('../../lib/services/push/webPushService.js', () => ({
   getOrCreateVapidKeys: vi.fn(async () => ({ publicKey: 'public-key', privateKey: 'private-key' })),
   sendPushToUser: vi.fn(async () => ({ sent: 1, failed: 0, removed: 0 })),
@@ -51,6 +45,7 @@ let bob;
 beforeEach(async () => {
   demoMode = false;
   db = new Database(':memory:');
+  await facadeOver(db);
   db.pragma('foreign_keys = ON');
   db.exec(`CREATE TABLE users (id TEXT PRIMARY KEY); INSERT INTO users (id) VALUES ('alice'), ('bob');`);
   createPushTable(db);

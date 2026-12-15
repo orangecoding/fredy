@@ -6,15 +6,9 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import Fastify from 'fastify';
+import { facadeOver } from '../helpers/testDb.js';
 
 let db;
-
-vi.mock('../../lib/services/storage/SqliteConnection.js', () => ({
-  default: {
-    query: (sql, params = {}) => db.prepare(sql).all(params),
-    execute: (sql, params = {}) => db.prepare(sql).run(params),
-  },
-}));
 
 vi.mock('../../lib/services/storage/settingsStorage.js', () => ({
   getSettings: async () => ({ demoMode: false }),
@@ -27,6 +21,7 @@ describe('job location exclusion API', () => {
 
   beforeEach(async () => {
     db = new Database(':memory:');
+    await facadeOver(db);
     db.exec(`
       CREATE TABLE jobs (
         id TEXT PRIMARY KEY, user_id TEXT, enabled INTEGER DEFAULT 1, name TEXT,

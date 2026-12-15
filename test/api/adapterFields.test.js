@@ -78,7 +78,7 @@ describe('privileged notification adapter fields', () => {
      */
     async function loadAdapter(dir = '/tmp/fredy-db') {
       vi.resetModules();
-      vi.doMock('../../lib/services/storage/SqliteConnection.js', () => ({
+      vi.doMock('../../lib/services/storage/db.js', () => ({
         default: {},
         computeDbPath: async () => ({ dir, dbPath: path.join(dir, 'listings.db') }),
       }));
@@ -119,7 +119,9 @@ describe('privileged notification adapter fields', () => {
 });
 
 describe('settleGeneratedFields', () => {
-  const rss = { fields: { token: { type: 'text', secret: true, generated: true }, note: { type: 'text' } } };
+  const rss = {
+    fields: { token: { type: 'text', secret: true, generated: true }, note: { type: 'text' } },
+  };
 
   it('creates a url-safe value for a new channel', () => {
     const { token } = settleGeneratedFields(rss, { token: '' }, null);

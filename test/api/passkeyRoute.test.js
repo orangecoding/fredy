@@ -8,6 +8,7 @@ import Database from 'better-sqlite3';
 import Fastify from 'fastify';
 import * as hasher from '../../lib/services/security/hash.js';
 import { up as createPasskeyTable } from '../../lib/services/storage/migrations/sql/63.user-passkey.js';
+import { facadeOver } from '../helpers/testDb.js';
 
 /**
  * A user managing their own passkey under Settings > Sign-in, against a real database. The
@@ -18,13 +19,6 @@ import { up as createPasskeyTable } from '../../lib/services/storage/migrations/
 let db;
 let state;
 
-vi.mock('../../lib/services/storage/SqliteConnection.js', () => ({
-  default: {
-    query: (sql, params = {}) => db.prepare(sql).all(params),
-    execute: (sql, params = {}) => db.prepare(sql).run(params),
-    withTransaction: (cb) => db.transaction(() => cb(db))(),
-  },
-}));
 vi.mock('../../lib/services/storage/settingsStorage.js', () => ({
   getSettings: vi.fn(async () => ({ demoMode: state.demoMode })),
 }));
@@ -61,6 +55,8 @@ const ORIGIN = 'https://fredy.example.com';
 async function buildApp({ admin = false } = {}) {
   // Fresh per test: the limit on guessing the current password lives at module scope.
   vi.resetModules();
+  // The reset modules hold a fresh database facade, which has to be pointed at this test's database.
+  await (await import('../helpers/testDb.js')).facadeOver(db);
   const passkeyPlugin = (await import('../../lib/api/routes/passkeyRoute.js')).default;
   const session = { currentUser: 'alice', sessionId: 's-own' };
   const app = Fastify();
@@ -92,15 +88,15 @@ const sessionIds = () =>
 const storedHash = () => db.prepare(`SELECT password FROM users WHERE id = 'alice'`).get().password;
 
 /** Give alice a passkey created on `rpId`, optionally with password sign-in locked. */
-const givePasskey = ({ rpId = 'fredy.example.com', locked = false } = {}) => {
-  passkeyStorage.savePasskey('alice', {
+const givePasskey = async ({ rpId = 'fredy.example.com', locked = false } = {}) => {
+  await passkeyStorage.savePasskey('alice', {
     credentialId: 'cred-1',
     publicKey: new Uint8Array([7]),
     counter: 0,
     transports: ['internal'],
     rpId,
   });
-  if (locked) passkeyStorage.setPasswordLock('alice', true);
+  if (locked) await passkeyStorage.setPasswordLock('alice', true);
 };
 
 /** Ask for a confirmation challenge and answer it, then call the action with that answer. */
@@ -112,6 +108,7 @@ const confirmed = async (app, method, path, payload = {}) => {
 beforeEach(async () => {
   state = { demoMode: false, browserAnswerValid: true, tracked: [] };
   db = new Database(':memory:');
+  await facadeOver(db);
   db.pragma('foreign_keys = ON');
   db.exec(`
     CREATE TABLE users (
@@ -144,7 +141,7 @@ describe('GET /', () => {
   });
 
   it('reports the host the passkey works on and its id, without its key', async () => {
-    givePasskey({ locked: true });
+    await givePasskey({ locked: true });
     const { app } = await buildApp();
     const body = (await call(app, 'GET', '/')).json();
     expect(body.passwordLocked).toBe(true);
@@ -196,7 +193,7 @@ describe('creating the passkey', () => {
     const res = await call(app, 'POST', '/registration', { response: { id: 'cred-1' } });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({ passkey: { rpId: 'fredy.example.com' }, passwordLocked: false });
-    expect(passkeyStorage.getPasskeyOfUser('alice').credentialId).toBe('cred-1');
+    expect((await passkeyStorage.getPasskeyOfUser('alice')).credentialId).toBe('cred-1');
     expect(sessionIds()).toEqual(['s-bob', 's-own']);
     await app.close();
   });
@@ -206,7 +203,7 @@ describe('creating the passkey', () => {
     const res = await call(app, 'POST', '/registration', { response: { id: 'cred-1' } });
     expect(res.statusCode).toBe(400);
     expect(res.json()).toEqual({ code: 'passkey-failed' });
-    expect(passkeyStorage.getPasskeyOfUser('alice')).toBeNull();
+    expect(await passkeyStorage.getPasskeyOfUser('alice')).toBeNull();
     await app.close();
   });
 
@@ -221,7 +218,7 @@ describe('creating the passkey', () => {
   });
 
   it('refuses a second passkey', async () => {
-    givePasskey();
+    await givePasskey();
     const { app } = await buildApp();
     const res = await call(app, 'POST', '/registration/options', { password: 'right' });
     expect(res.statusCode).toBe(409);
@@ -242,7 +239,7 @@ describe('creating the passkey', () => {
 // signs the user out, which a cancelled passkey prompt must not do.
 describe('locking password sign-in', () => {
   it('needs a passkey confirmation', async () => {
-    givePasskey();
+    await givePasskey();
     const { app } = await buildApp();
     const unconfirmed = await call(app, 'POST', '/lock', { locked: true, response: { id: 'cred-1' } });
     expect(unconfirmed.statusCode).toBe(403);
@@ -250,18 +247,18 @@ describe('locking password sign-in', () => {
 
     state.browserAnswerValid = false;
     expect((await confirmed(app, 'POST', '/lock', { locked: true })).statusCode).toBe(403);
-    expect(passkeyStorage.isPasswordLocked('alice')).toBe(false);
+    expect(await passkeyStorage.isPasswordLocked('alice')).toBe(false);
 
     state.browserAnswerValid = true;
     const res = await confirmed(app, 'POST', '/lock', { locked: true });
     expect(res.statusCode).toBe(200);
     expect(res.json().passwordLocked).toBe(true);
-    expect(passkeyStorage.isPasswordLocked('alice')).toBe(true);
+    expect(await passkeyStorage.isPasswordLocked('alice')).toBe(true);
     await app.close();
   });
 
   it('unlocks the same way', async () => {
-    givePasskey({ locked: true });
+    await givePasskey({ locked: true });
     const { app } = await buildApp();
     const res = await confirmed(app, 'POST', '/lock', { locked: false });
     expect(res.json().passwordLocked).toBe(false);
@@ -269,12 +266,12 @@ describe('locking password sign-in', () => {
   });
 
   it('names the host when the passkey belongs to another one', async () => {
-    givePasskey({ rpId: 'fredy.home.example.com' });
+    await givePasskey({ rpId: 'fredy.home.example.com' });
     const { app } = await buildApp();
     const res = await confirmed(app, 'POST', '/lock', { locked: true });
     expect(res.statusCode).toBe(403);
     expect(res.json()).toEqual({ code: 'passkey-wrong-host', host: 'fredy.home.example.com' });
-    expect(passkeyStorage.isPasswordLocked('alice')).toBe(false);
+    expect(await passkeyStorage.isPasswordLocked('alice')).toBe(false);
     await app.close();
   });
 
@@ -287,7 +284,7 @@ describe('locking password sign-in', () => {
   });
 
   it('wants to know which way', async () => {
-    givePasskey();
+    await givePasskey();
     const { app } = await buildApp();
     const res = await confirmed(app, 'POST', '/lock', { locked: 'yes' });
     expect(res.statusCode).toBe(400);
@@ -297,7 +294,7 @@ describe('locking password sign-in', () => {
 
 describe('removing the passkey', () => {
   it('needs a passkey confirmation, and no password while sign-in with it is open', async () => {
-    givePasskey();
+    await givePasskey();
     const hashBefore = storedHash();
     const { app } = await buildApp();
     expect((await call(app, 'DELETE', '/', { response: { id: 'cred-1' } })).statusCode).toBe(403);
@@ -316,7 +313,7 @@ describe('removing the passkey', () => {
   // A passkey is removed because its device is gone. Whoever has the device may have signed in
   // with it, and must be out with it, as when an administrator removes the passkey.
   it('ends the other sessions, also while sign-in with the password is open', async () => {
-    givePasskey();
+    await givePasskey();
     const { app } = await buildApp();
     expect((await confirmed(app, 'DELETE', '/')).statusCode).toBe(200);
     expect(sessionIds()).toEqual(['s-bob', 's-own']);
@@ -324,7 +321,7 @@ describe('removing the passkey', () => {
   });
 
   it('needs a new password while password sign-in is locked', async () => {
-    givePasskey({ locked: true });
+    await givePasskey({ locked: true });
     const { app } = await buildApp();
 
     const missing = await confirmed(app, 'DELETE', '/');
@@ -334,11 +331,11 @@ describe('removing the passkey', () => {
     const mismatch = await confirmed(app, 'DELETE', '/', { password: 'n3w', password2: 'n3w!' });
     expect(mismatch.statusCode).toBe(400);
     expect(mismatch.json()).toEqual({ code: 'password-mismatch' });
-    expect(passkeyStorage.getPasskeyOfUser('alice')).not.toBeNull();
+    expect(await passkeyStorage.getPasskeyOfUser('alice')).not.toBeNull();
 
     const res = await confirmed(app, 'DELETE', '/', { password: 'n3w', password2: 'n3w' });
     expect(res.statusCode).toBe(200);
-    expect(passkeyStorage.getPasskeyOfUser('alice')).toBeNull();
+    expect(await passkeyStorage.getPasskeyOfUser('alice')).toBeNull();
     expect(await hasher.verify('n3w', storedHash())).toBe(true);
     expect(sessionIds()).toEqual(['s-bob', 's-own']);
     await app.close();
@@ -363,7 +360,7 @@ describe('tracking', () => {
   });
 
   it('counts password sign-in switched off and on again, on the change only', async () => {
-    givePasskey();
+    await givePasskey();
     const { app } = await buildApp();
     await confirmed(app, 'POST', '/lock', { locked: false });
     expect(state.tracked).toEqual([]);
@@ -378,7 +375,7 @@ describe('tracking', () => {
   });
 
   it('counts removing the passkey of an account without password sign-in as going back to it', async () => {
-    givePasskey({ locked: true });
+    await givePasskey({ locked: true });
     const { app } = await buildApp();
     await confirmed(app, 'DELETE', '/', { password: 'n3w', password2: 'n3w' });
     expect(state.tracked).toEqual(['PASSWORD_SIGN_IN_ENABLED']);
@@ -386,7 +383,7 @@ describe('tracking', () => {
   });
 
   it('does not count removing a passkey while the password still worked', async () => {
-    givePasskey();
+    await givePasskey();
     const { app } = await buildApp();
     await confirmed(app, 'DELETE', '/');
     expect(state.tracked).toEqual([]);

@@ -12,7 +12,7 @@ import { useUnsavedWarning } from '../../hooks/useUnsavedWarning.js';
 import { useSelector } from '../../services/state/store';
 import { useTranslation } from '../../services/i18n/i18n.jsx';
 import { SETTINGS_PAGE_ICONS } from '../settings/settingsPageIcons.js';
-import { ADMIN_SETTINGS_PAGES } from '../settings/settingsPages.js';
+import { adminSettingsPagesFor } from '../settings/settingsPages.js';
 
 /**
  * Administration: everything that applies to the instance rather than to the person looking at it.
@@ -39,7 +39,7 @@ export default function AdminLayout() {
   // read from the same global flag the app-wide banner uses, so the label needs no status of its
   // own. Off, there is nothing to show. The pages are defined in `settingsPages.js`, which the
   // phone's list reads as well.
-  const tabs = ADMIN_SETTINGS_PAGES.map((page) => ({
+  const tabs = adminSettingsPagesFor({ demoMode: settings?.demoMode === true }).map((page) => ({
     path: page.path,
     label: t(page.labelKey),
     icon: SETTINGS_PAGE_ICONS[page.icon],

@@ -192,13 +192,42 @@ export const config = {
 
 If you've written a new provider you are an awesome person. If you now write tests for it, you are even more awesome. And who doesn't want to be more awesome, right?
 
+`yarn test:offline` runs everything against SQLite in memory. Fredy runs on PostgreSQL too, so if your change touches SQL, run the suite against PostgreSQL as well. Any server you may create databases on will do, a throwaway container is easiest:
+
+```bash
+docker run -d --name fredy-pg-test -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:16
+TEST_PG_URL=postgres://postgres:postgres@localhost:5432/postgres TEST_MODE=offline npx vitest run
+```
+
+Every test gets a fresh `fredy_test_*` database there, and they are dropped again afterwards. CI does the same on every PR. A test whose SQL has to behave the same on both databases can run on both in one go with `forEachDialect` from `test/helpers/testDb.js`.
+
+#### Database migrations
+
+Schema changes go into a new numbered file in `lib/services/storage/migrations/sql/`, with the next free number, exporting `up(tx)`:
+
+```js
+/**
+ * What this changes and why.
+ *
+ * @param {{ dialect: 'sqlite' | 'postgres', execute: Function, get: Function }} tx
+ */
+export async function up(tx) {
+  await tx.execute(`ALTER TABLE listings ADD COLUMN balcony INTEGER`);
+}
+```
+
+- It runs on SQLite and on PostgreSQL, inside a transaction. Where the two need different SQL, branch on `tx.dialect`; `64.database-choice-and-feed-id.js` does that.
+- Pick the type for what is stored, not what SQLite would accept: SQLite keeps anything in any column, PostgreSQL does not. Prices, areas and rooms can have decimals (`REAL` on SQLite, `DOUBLE PRECISION` on PostgreSQL), times and 0/1 flags are `INTEGER` / `BIGINT`, bytes are `BLOB` / `BYTEA`.
+- Never edit a migration that has shipped. An install that already ran it never runs it again, it only updates the recorded checksum. Write a new one instead.
+- `test/storage/schemaParity.test.js` compares both schemas after all migrations (tables, columns, indexes, starting settings), so a column that only exists on one side fails the build. Run the tests against PostgreSQL (above) before you open the PR.
+
 #### Codestyle
 
 I'm using oxlint and oxfmt (the oxc toolchain) to maintain quote style and quality. Run `yarn lint` and `yarn format` before opening a PR. Do not skip it...
 
 ##### To-do before merging:
 
-- Have you executed the tests? (`yarn test:offline`, or `yarn test` to hit the live providers)
+- Have you executed the tests? (`yarn test:offline`, or `yarn test` to hit the live providers, and with `TEST_PG_URL` when you touched SQL)
 - Are you sure the changes are useful for everybody? Or is it maybe a custom modification just for your case?
 
 _Thanks!_ :heart:

@@ -88,9 +88,9 @@ Fredy warns about it in its log on every start until you do.
 
 > [!NOTE]
 > No configuration file is needed to start. Fredy creates `/conf/config.json` on first run if it is
-> missing. That file only holds the database path, everything else is configured in the web UI and
-> stored in the database. Documents you upload live in the database too, so the `/db` volume above
-> is all you need to keep them, and every backup already contains them.
+> missing. That file only says where the database is, everything else is configured in the web UI
+> and stored in the database. Documents you upload live in the database too, so the `/db` volume
+> above is all you need to keep them, and every backup already contains them.
 
 `:master` follows the master branch. To pin a release, use its version tag instead, e.g.
 `ghcr.io/orangecoding/fredy:32.1.0`. Images are built for `linux/amd64` and `linux/arm64`. Logs:
@@ -136,6 +136,94 @@ yarn run start:backend   # serves the UI and the API on port 9998
 ### Unraid
 
 Fredy is in the [Unraid](https://unraid.net/) community store.
+
+## Database: SQLite or PostgreSQL
+
+Fredy keeps its data in SQLite by default: one file, `listings.db` in the `/db` folder. Nothing to
+set up, and the right choice for most installs. If you already run a PostgreSQL server (14 or
+newer) and want Fredy's data there, next to your other services and in their backups, Fredy runs on
+that too. Everything works the same on both.
+
+**Choosing.** On a fresh install, administrators get a card on the start page that asks before the
+guided tour starts: keep SQLite, or move to PostgreSQL. You can switch at any time later, in both
+directions, under *Administration → Database*.
+
+**Switching.** The assistant there walks you through it: where the data should go, a check of that
+database (reachable, login accepted, version, empty, which rights the login has, values PostgreSQL
+would refuse), an overview of what gets copied, the copy itself, and the result. Fredy keeps running
+while it copies. Jobs pause, saving anything is refused until it is done, and nobody gets signed
+out. Fredy compares the row count of every table, switches over without a restart, and only then
+deletes the old data. If anything goes wrong before the switch, it simply stays where it was.
+
+Fredy uses the PostgreSQL login you give it as it is and creates no roles of its own. When the
+database does not exist yet, Fredy creates it, if the login is allowed to (`CREATEDB` or
+superuser). A superuser login works, the check just tells you so. If you create the database
+yourself, give it UTF-8 encoding and a language locale such as `en_US.UTF-8` (the official
+Docker image does both). With the plain `C` locale, the place filter tells `KÖLN` and `köln`
+apart.
+
+<details>
+<summary><b>Configuring PostgreSQL by hand</b></summary>
+
+The assistant writes this block into `conf/config.json` for you. You can also write it yourself
+before the first start:
+
+``` json
+{
+  "sqlitepath": "/db",
+  "database": {
+    "client": "postgres",
+    "host": "db.lan",
+    "port": 5432,
+    "name": "fredy",
+    "user": "fredy",
+    "password": "...",
+    "sslmode": "require",
+    "sslCa": "/conf/ca.pem"
+  }
+}
+```
+
+| Field      | Default                                                                       | Meaning                                                                                                         |
+|------------|-------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------|
+| `client`   | `sqlite`                                                                      | `sqlite` or `postgres`. Without a `database` block, Fredy runs on SQLite.                                       |
+| `host`     | (required)                                                                    | Host name, IP address, or the folder of a Unix socket.                                                          |
+| `port`     | `5432`                                                                        |                                                                                                                 |
+| `name`     | (required)                                                                    | The database. Fredy creates it when it is missing and the login may.                                            |
+| `user`     | (required)                                                                    | The login Fredy uses for everything.                                                                            |
+| `password` | empty                                                                         |                                                                                                                 |
+| `sslmode`  | `disable` on `localhost`, `127.0.0.1`, `::1` or a socket, `require` elsewhere | `disable`, `require` (encrypted, certificate not checked) or `verify-full` (certificate and host name checked). |
+| `sslCa`    | none                                                                          | Path of the CA certificate, only together with `verify-full`.                                                   |
+
+`sqlitepath` stays on PostgreSQL too: it is Fredy's data folder (the SQLite notification adapter and
+temporary files for backups use it). Fredy writes `conf/config.json` readable by its own user only,
+because it holds the password.
+
+On start Fredy connects, creates the database if needed and sets up its tables. While the server
+cannot be reached, Fredy retries every 10 seconds, logs why, and every page shows a short "Fredy is
+waiting for its database" status page. Fredy never starts empty next to its old data: when the
+config points at an empty PostgreSQL database while `listings.db` still holds data, it does not start
+and shows a status page saying so. The log points you to the assistant.
+
+</details>
+
+<details>
+<summary><b>Docker with PostgreSQL</b></summary>
+
+`docker-compose.yml` has a commented-out `postgres` service. Uncomment it, set a password, start
+both, then open *Administration → Database* and move the data over with host `postgres`, database
+`fredy` and the user and password from the service. The official image makes that user a superuser,
+which the check mentions and which is fine for a database server of Fredy's own.
+
+</details>
+
+**Backups** work the same on both databases and use the same format: a backup made on SQLite
+restores on PostgreSQL and the other way round.
+
+> [!IMPORTANT]
+> Secrets move with the data. Notification tokens and passwords, MCP tokens, password hashes and
+> sessions are stored in plain text, in SQLite as in PostgreSQL. Everyone with access to the
+> database, or to its dumps, can read them.
 
 ## Signing in
 
@@ -282,7 +370,7 @@ subgraph group_backend["Backend runtime"]
   node_extractor["Extraction stack<br/>scraping services"]
   node_immoscout["ImmoScout path<br/>mobile-api translator"]
   node_notifications["Notifications<br/>delivery adapters"]
-  node_storage[("SQLite storage<br/>persistence layer")]
+  node_storage[("SQLite or PostgreSQL<br/>persistence layer")]
   node_api["API routes<br/>http contract"]
   node_security["Security<br/>authz/authn<br/>[security.js]"]
   node_sse["SSE broker<br/>push channel<br/>[sse-broker.js]"]

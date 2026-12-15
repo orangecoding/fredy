@@ -4,20 +4,11 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import Database from 'better-sqlite3';
 import Fastify from 'fastify';
-import { up as createChannelTable } from '../../lib/services/storage/migrations/sql/32.configured-adapters.js';
-import { up as createFeedTable } from '../../lib/services/storage/migrations/sql/58.notification-feed-items.js';
+import { addUsers, createTestDb } from '../helpers/testDb.js';
 
 let db;
 
-vi.mock('../../lib/services/storage/SqliteConnection.js', () => ({
-  default: {
-    query: (sql, params = {}) => db.prepare(sql).all(params),
-    execute: (sql, params = {}) => db.prepare(sql).run(params),
-    withTransaction: (cb) => db.transaction(() => cb(db))(),
-  },
-}));
 vi.mock('../../lib/services/storage/settingsStorage.js', () => ({
   getSettings: vi.fn(async () => ({ baseUrl: 'https://fredy.example' })),
 }));
@@ -38,27 +29,20 @@ async function buildApp() {
 let app;
 
 beforeEach(async () => {
-  db = new Database(':memory:');
-  db.pragma('foreign_keys = ON');
-  db.exec(`CREATE TABLE users (id TEXT PRIMARY KEY); INSERT INTO users (id) VALUES ('u1');`);
-  db.exec(`CREATE TABLE jobs (id TEXT PRIMARY KEY, user_id TEXT, notification_adapter TEXT);`);
-  createChannelTable(db);
-  createFeedTable(db);
-  db.prepare(
-    `INSERT INTO configured_adapter (id, user_id, adapter_id, name, fields, visibility, created_at, updated_at)
-     VALUES ('c1', 'u1', 'rss', 'Berlin', '{"token":"secret-token"}', 'private', 0, 0)`,
-  ).run();
+  db = await createTestDb();
+  await addUsers('u1');
+  await db.execute(`INSERT INTO configured_adapter (id, user_id, adapter_id, name, fields, visibility, created_at, updated_at)
+     VALUES ('c1', 'u1', 'rss', 'Berlin', '{"token":"secret-token"}', 'private', 0, 0)`);
   app = await buildApp();
 });
 
 afterEach(async () => {
   await app.close();
-  db.close();
 });
 
 describe('GET /api/feed/:token', () => {
   it('serves the channel feed as RSS without a session', async () => {
-    addFeedItems('c1', [
+    await addFeedItems('c1', [
       { kind: 'listing', title: 'Berlin flats: Bright two rooms', link: 'https://portal.example/1' },
     ]);
 

@@ -3,8 +3,7 @@
  * Licensed under Apache-2.0 with Commons Clause and Attribution/Naming Clause
  */
 
-import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
-import Database from 'better-sqlite3';
+import { vi, describe, it, expect, beforeEach } from 'vitest';
 
 import { MIN_SAMPLE } from '../../../lib/services/listings/marketBenchmark.js';
 
@@ -25,51 +24,15 @@ describe('market benchmark against the listings table', () => {
   const LNG = 6.958;
 
   beforeEach(async () => {
-    db = new Database(':memory:');
-    db.exec(`
-      CREATE TABLE jobs (
-        id TEXT PRIMARY KEY,
-        deal_type TEXT
-      );
-      CREATE TABLE listings (
-        id TEXT PRIMARY KEY,
-        job_id TEXT,
-        provider TEXT DEFAULT 'immoscout',
-        link TEXT,
-        price INTEGER,
-        currency TEXT NOT NULL DEFAULT 'EUR',
-        size INTEGER,
-        latitude REAL,
-        longitude REAL,
-        is_active INTEGER DEFAULT 1,
-        manually_deleted INTEGER DEFAULT 0,
-        price_per_sqm REAL,
-        market_median_sqm REAL,
-        market_sample_size INTEGER,
-        market_radius_km REAL,
-        rent_median_sqm REAL,
-        rent_sample_size INTEGER,
-        rent_radius_km REAL
-      );
-    `);
-    db.prepare(`INSERT INTO jobs (id, deal_type) VALUES ('rent-job', 'rent')`).run();
-    db.prepare(`INSERT INTO jobs (id, deal_type) VALUES ('buy-job', 'buy')`).run();
-
     vi.resetModules();
-    vi.doMock('../../../lib/services/storage/SqliteConnection.js', () => ({
-      default: {
-        getConnection: () => db,
-        query: (sql, params) => db.prepare(sql).all(params),
-        execute: (sql, params) => db.prepare(sql).run(params),
-        withTransaction: (callback) => db.transaction(() => callback(db))(),
-      },
-    }));
+    const { addUsers, createTestDb } = await import('../../helpers/testDb.js');
+    db = await createTestDb();
+    await addUsers('job-owner');
+    await db.execute(`INSERT INTO jobs (user_id, id, deal_type) VALUES ('job-owner', 'rent-job', 'rent')`);
+    await db.execute(`INSERT INTO jobs (user_id, id, deal_type) VALUES ('job-owner', 'buy-job', 'buy')`);
+
     vi.doMock('../../../lib/services/similarity-check/similarityCache.js', () => ({ removeEntry: vi.fn() }));
     listingsStorage = await import('../../../lib/services/storage/listingsStorage.js');
-  });
-
-  afterEach(() => {
-    db.close();
   });
 
   /**
@@ -82,43 +45,45 @@ describe('market benchmark against the listings table', () => {
    * @param {number} [options.deleted=0]
    * @param {string} [options.currency='EUR']
    */
-  const addListing = (id, { jobId = 'rent-job', price = 500, size = 50, km = 1, deleted = 0, currency = 'EUR' } = {}) =>
-    db
-      .prepare(
-        `INSERT INTO listings (id, job_id, price, currency, size, latitude, longitude, manually_deleted, price_per_sqm)
+  const addListing = async (
+    id,
+    { jobId = 'rent-job', price = 500, size = 50, km = 1, deleted = 0, currency = 'EUR' } = {},
+  ) =>
+    await db.execute(
+      `INSERT INTO listings (id, job_id, price, currency, size, latitude, longitude, manually_deleted, price_per_sqm)
          VALUES (?,?,?,?,?,?,?,?,?)`,
-      )
-      .run(id, jobId, price, currency, size, LAT + km / 111.32, LNG, deleted, price / size);
+      [id, jobId, price, currency, size, LAT + km / 111.32, LNG, deleted, price / size],
+    );
 
-  const rowOf = (id) => db.prepare(`SELECT * FROM listings WHERE id = ?`).get(id);
+  const rowOf = async (id) => await db.get(`SELECT * FROM listings WHERE id = ?`, [id]);
 
   /** The listing being measured, the way the pipeline hands it over. */
   const target = (overrides = {}) => ({ id: 'target', currency: 'EUR', latitude: LAT, longitude: LNG, ...overrides });
 
-  it('writes the median, the sample size and the radius onto the listing', () => {
+  it('writes the median, the sample size and the radius onto the listing', async () => {
     for (let index = 0; index < MIN_SAMPLE; index += 1) {
-      addListing(`neighbour-${index}`, { price: 500 });
+      await addListing(`neighbour-${index}`, { price: 500 });
     }
-    addListing('target', { price: 400 });
+    await addListing('target', { price: 400 });
 
-    listingsStorage.applyMarketBenchmark('rent-job', [target()]);
+    await listingsStorage.applyMarketBenchmark('rent-job', [target()]);
 
-    const row = rowOf('target');
+    const row = await rowOf('target');
     expect(row.market_median_sqm).toBe(10);
     expect(row.market_sample_size).toBe(MIN_SAMPLE);
     expect(row.market_radius_km).toBe(5);
   });
 
-  it('measures a purchase against the rents around it as well', () => {
+  it('measures a purchase against the rents around it as well', async () => {
     for (let index = 0; index < MIN_SAMPLE; index += 1) {
-      addListing(`rental-${index}`, { price: 500 });
+      await addListing(`rental-${index}`, { price: 500 });
     }
-    addListing('target', { jobId: 'buy-job', price: 150000 });
+    await addListing('target', { jobId: 'buy-job', price: 150000 });
     const measured = target();
 
-    listingsStorage.applyMarketBenchmark('buy-job', [measured]);
+    await listingsStorage.applyMarketBenchmark('buy-job', [measured]);
 
-    const row = rowOf('target');
+    const row = await rowOf('target');
     expect(row.rent_median_sqm).toBe(10);
     expect(row.rent_sample_size).toBe(MIN_SAMPLE);
     expect(row.rent_radius_km).toBe(5);
@@ -128,117 +93,118 @@ describe('market benchmark against the listings table', () => {
     expect(measured.rent_median_sqm).toBe(10);
   });
 
-  it('gives a rental no rent median of its own', () => {
+  it('gives a rental no rent median of its own', async () => {
     for (let index = 0; index < MIN_SAMPLE; index += 1) {
-      addListing(`rental-${index}`, { price: 500 });
+      await addListing(`rental-${index}`, { price: 500 });
     }
-    addListing('target', { price: 400 });
+    await addListing('target', { price: 400 });
 
-    listingsStorage.applyMarketBenchmark('rent-job', [target()]);
+    await listingsStorage.applyMarketBenchmark('rent-job', [target()]);
 
-    expect(rowOf('target').rent_median_sqm).toBeNull();
+    expect((await rowOf('target')).rent_median_sqm).toBeNull();
   });
 
-  it('leaves the columns empty when there is nothing worth comparing against', () => {
+  it('leaves the columns empty when there is nothing worth comparing against', async () => {
     for (let index = 0; index < MIN_SAMPLE - 1; index += 1) {
-      addListing(`neighbour-${index}`);
+      await addListing(`neighbour-${index}`);
     }
-    addListing('target');
+    await addListing('target');
 
-    listingsStorage.applyMarketBenchmark('rent-job', [target()]);
+    await listingsStorage.applyMarketBenchmark('rent-job', [target()]);
 
-    const row = rowOf('target');
+    const row = await rowOf('target');
     expect(row.market_median_sqm).toBeNull();
     expect(row.market_sample_size).toBeNull();
   });
 
-  it('never measures a rental against purchase prices', () => {
+  it('never measures a rental against purchase prices', async () => {
     // Enough purchases to satisfy the sample on their own, at three orders of magnitude more per
     // square metre. If the deal type were ignored the median would come out in the thousands.
     for (let index = 0; index < MIN_SAMPLE * 2; index += 1) {
-      addListing(`purchase-${index}`, { jobId: 'buy-job', price: 250000 });
+      await addListing(`purchase-${index}`, { jobId: 'buy-job', price: 250000 });
     }
     for (let index = 0; index < MIN_SAMPLE; index += 1) {
-      addListing(`rental-${index}`, { price: 500 });
+      await addListing(`rental-${index}`, { price: 500 });
     }
-    addListing('target', { price: 480 });
+    await addListing('target', { price: 480 });
 
-    listingsStorage.applyMarketBenchmark('rent-job', [target()]);
+    await listingsStorage.applyMarketBenchmark('rent-job', [target()]);
 
-    expect(rowOf('target').market_median_sqm).toBe(10);
+    expect((await rowOf('target')).market_median_sqm).toBe(10);
   });
 
-  it('ignores soft-deleted rows, which are duplicates of listings already in the sample', () => {
+  it('ignores soft-deleted rows, which are duplicates of listings already in the sample', async () => {
     for (let index = 0; index < MIN_SAMPLE; index += 1) {
-      addListing(`neighbour-${index}`, { price: 500 });
+      await addListing(`neighbour-${index}`, { price: 500 });
     }
     for (let index = 0; index < MIN_SAMPLE * 3; index += 1) {
-      addListing(`tombstone-${index}`, { price: 2000, deleted: 1 });
+      await addListing(`tombstone-${index}`, { price: 2000, deleted: 1 });
     }
-    addListing('target', { price: 500 });
+    await addListing('target', { price: 500 });
 
-    listingsStorage.applyMarketBenchmark('rent-job', [target()]);
+    await listingsStorage.applyMarketBenchmark('rent-job', [target()]);
 
-    expect(rowOf('target').market_median_sqm).toBe(10);
+    expect((await rowOf('target')).market_median_sqm).toBe(10);
   });
 
-  it('does not let a listing into the sample it is measured against', () => {
+  it('does not let a listing into the sample it is measured against', async () => {
     // Eight neighbours at 10 and the listing itself at 100. Counted, the median would move; the
     // outlier would partly hide itself.
     for (let index = 0; index < MIN_SAMPLE; index += 1) {
-      addListing(`neighbour-${index}`, { price: 500 });
+      await addListing(`neighbour-${index}`, { price: 500 });
     }
-    addListing('target', { price: 5000 });
+    await addListing('target', { price: 5000 });
 
-    listingsStorage.applyMarketBenchmark('rent-job', [target()]);
+    await listingsStorage.applyMarketBenchmark('rent-job', [target()]);
 
-    expect(rowOf('target').market_median_sqm).toBe(10);
+    expect((await rowOf('target')).market_median_sqm).toBe(10);
   });
 
-  it('leaves a job with no deal type alone rather than guessing one', () => {
-    db.prepare(`INSERT INTO jobs (id, deal_type) VALUES ('undecided', NULL)`).run();
+  it('leaves a job with no deal type alone rather than guessing one', async () => {
+    await db.execute(`INSERT INTO jobs (user_id, id, deal_type) VALUES ('job-owner', 'undecided', NULL)`);
     for (let index = 0; index < MIN_SAMPLE; index += 1) {
-      addListing(`neighbour-${index}`);
+      await addListing(`neighbour-${index}`);
     }
-    addListing('target', { jobId: 'undecided' });
+    await addListing('target', { jobId: 'undecided' });
 
-    listingsStorage.applyMarketBenchmark('undecided', [target()]);
+    await listingsStorage.applyMarketBenchmark('undecided', [target()]);
 
-    expect(rowOf('target').market_median_sqm).toBeNull();
+    expect((await rowOf('target')).market_median_sqm).toBeNull();
   });
 
-  it('reports one median per square metre for the deal type with the most measured listings', () => {
+  it('reports one median per square metre for the deal type with the most measured listings', async () => {
     for (let index = 0; index < 5; index += 1) {
-      addListing(`rental-${index}`, { price: 500 });
+      await addListing(`rental-${index}`, { price: 500 });
     }
     for (let index = 0; index < 3; index += 1) {
-      addListing(`purchase-${index}`, { jobId: 'buy-job', price: 250000 });
+      await addListing(`purchase-${index}`, { jobId: 'buy-job', price: 250000 });
     }
 
-    const kpis = listingsStorage.getListingsKpisForJobIds(['rent-job', 'buy-job']);
+    const kpis = await listingsStorage.getListingsKpisForJobIds(['rent-job', 'buy-job']);
 
     expect(kpis.medianPricePerSqm).toEqual({ dealType: 'rent', value: 10, sampleSize: 5 });
   });
 
-  it('never benchmarks PLN against EUR listings in the same neighbourhood', () => {
-    for (let index = 0; index < MIN_SAMPLE; index++) addListing(`eur-${index}`, { jobId: 'buy-job', price: 100000 });
-    addListing('pln-target', { jobId: 'buy-job', price: 1000000, currency: 'PLN' });
+  it('never benchmarks PLN against EUR listings in the same neighbourhood', async () => {
+    for (let index = 0; index < MIN_SAMPLE; index++)
+      await addListing(`eur-${index}`, { jobId: 'buy-job', price: 100000 });
+    await addListing('pln-target', { jobId: 'buy-job', price: 1000000, currency: 'PLN' });
     const polish = () => target({ id: 'pln-target', currency: 'PLN' });
-    listingsStorage.applyMarketBenchmark('buy-job', [polish()]);
-    expect(rowOf('pln-target').market_median_sqm).toBeNull();
+    await listingsStorage.applyMarketBenchmark('buy-job', [polish()]);
+    expect((await rowOf('pln-target')).market_median_sqm).toBeNull();
     for (let index = 0; index < MIN_SAMPLE; index++) {
-      addListing(`pln-${index}`, { jobId: 'buy-job', price: 500000, currency: 'PLN' });
+      await addListing(`pln-${index}`, { jobId: 'buy-job', price: 500000, currency: 'PLN' });
     }
-    listingsStorage.applyMarketBenchmark('buy-job', [polish()]);
-    expect(rowOf('pln-target').market_median_sqm).toBe(10000);
-    const kpis = listingsStorage.getListingsKpisForJobIds(['buy-job']);
+    await listingsStorage.applyMarketBenchmark('buy-job', [polish()]);
+    expect((await rowOf('pln-target')).market_median_sqm).toBe(10000);
+    const kpis = await listingsStorage.getListingsKpisForJobIds(['buy-job']);
     expect(kpis.currency).toBeNull();
     expect(kpis.medianPriceOfListings).toBeNull();
     expect(kpis.medianPricePerSqm).toBeNull();
   });
 
-  it('has no median per square metre before anything has a size', () => {
-    expect(listingsStorage.getListingsKpisForJobIds(['rent-job']).medianPricePerSqm).toBeNull();
-    expect(listingsStorage.getListingsKpisForJobIds([]).medianPricePerSqm).toBeNull();
+  it('has no median per square metre before anything has a size', async () => {
+    expect((await listingsStorage.getListingsKpisForJobIds(['rent-job'])).medianPricePerSqm).toBeNull();
+    expect((await listingsStorage.getListingsKpisForJobIds([])).medianPricePerSqm).toBeNull();
   });
 });

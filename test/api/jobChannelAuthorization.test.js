@@ -6,16 +6,9 @@
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
 import Fastify from 'fastify';
+import { facadeOver } from '../helpers/testDb.js';
 
 let db;
-
-vi.mock('../../lib/services/storage/SqliteConnection.js', () => ({
-  default: {
-    query: (sql, params = {}) => db.prepare(sql).all(params),
-    execute: (sql, params = {}) => db.prepare(sql).run(params),
-    withTransaction: (cb) => db.transaction(() => cb(db))(),
-  },
-}));
 
 // The route only reads `settings.demoMode`, and demo mode is irrelevant to channel
 // authorisation. Mocking the whole module out avoids needing a `settings` table too.
@@ -54,6 +47,7 @@ describe('POST /api/jobs channel authorisation', () => {
   beforeEach(async () => {
     currentUser = ALICE;
     db = new Database(':memory:');
+    await facadeOver(db);
     db.exec(`
       CREATE TABLE jobs (
         id TEXT PRIMARY KEY,
@@ -91,8 +85,8 @@ describe('POST /api/jobs channel authorisation', () => {
   });
 
   /** Seeds a channel; defaults to one owned by Alice ('u1') and private. */
-  const seedChannel = (over = {}) =>
-    storage.upsertChannel({
+  const seedChannel = async (over = {}) =>
+    await storage.upsertChannel({
       userId: 'u1',
       adapterId: 'telegram',
       name: 'Family',
@@ -119,7 +113,7 @@ describe('POST /api/jobs channel authorisation', () => {
   const soleJobRow = () => db.prepare(`SELECT * FROM jobs`).get();
 
   it('lets the owner of a private channel save a job referencing it, storing exactly the reference shape', async () => {
-    const channelId = seedChannel();
+    const channelId = await seedChannel();
 
     const response = await post(jobPayload({ notificationAdapter: [{ configuredAdapterId: channelId }] }));
 
@@ -134,7 +128,7 @@ describe('POST /api/jobs channel authorisation', () => {
   // request, and a non-admin could never save a job with a channel of their own - this test goes red
   // in that case.
   it('lets a non-admin owner use their own private channel (guards against passing the bare user id instead of the user object)', async () => {
-    const channelId = seedChannel({ userId: 'u1' });
+    const channelId = await seedChannel({ userId: 'u1' });
     currentUser = ALICE;
 
     const response = await post(jobPayload({ notificationAdapter: [{ configuredAdapterId: channelId }] }));
@@ -143,7 +137,7 @@ describe('POST /api/jobs channel authorisation', () => {
   });
 
   it('rejects a stranger referencing a private channel, and does not write the job', async () => {
-    const channelId = seedChannel({ userId: 'u1', visibility: 'private' });
+    const channelId = await seedChannel({ userId: 'u1', visibility: 'private' });
     currentUser = BOB;
 
     const response = await post(jobPayload({ notificationAdapter: [{ configuredAdapterId: channelId }] }));
@@ -153,7 +147,7 @@ describe('POST /api/jobs channel authorisation', () => {
   });
 
   it('rejects a stranger referencing an admin-visibility channel', async () => {
-    const channelId = seedChannel({ userId: 'u1', visibility: 'admin' });
+    const channelId = await seedChannel({ userId: 'u1', visibility: 'admin' });
     currentUser = BOB;
 
     const response = await post(jobPayload({ notificationAdapter: [{ configuredAdapterId: channelId }] }));
@@ -163,7 +157,7 @@ describe('POST /api/jobs channel authorisation', () => {
   });
 
   it('lets a stranger reference an everyone-visibility channel', async () => {
-    const channelId = seedChannel({ userId: 'u1', visibility: 'everyone' });
+    const channelId = await seedChannel({ userId: 'u1', visibility: 'everyone' });
     currentUser = BOB;
 
     const response = await post(jobPayload({ notificationAdapter: [{ configuredAdapterId: channelId }] }));
@@ -173,7 +167,7 @@ describe('POST /api/jobs channel authorisation', () => {
   });
 
   it('lets an admin reference anybody else’s private channel', async () => {
-    const channelId = seedChannel({ userId: 'u2', visibility: 'private' });
+    const channelId = await seedChannel({ userId: 'u2', visibility: 'private' });
     currentUser = ADMIN;
 
     const response = await post(jobPayload({ notificationAdapter: [{ configuredAdapterId: channelId }] }));
@@ -190,8 +184,8 @@ describe('POST /api/jobs channel authorisation', () => {
   });
 
   it('rejects a [valid, unusable] list with 403 - the loop must not stop at the first element', async () => {
-    const validId = seedChannel({ userId: 'u1', visibility: 'private' });
-    const unusableId = seedChannel({ userId: 'u2', visibility: 'private' });
+    const validId = await seedChannel({ userId: 'u1', visibility: 'private' });
+    const unusableId = await seedChannel({ userId: 'u2', visibility: 'private' });
     currentUser = ALICE;
 
     const response = await post(
@@ -205,7 +199,7 @@ describe('POST /api/jobs channel authorisation', () => {
   });
 
   it('rejects a [valid, unknown] list with 400 - the loop must not stop at the first element', async () => {
-    const validId = seedChannel({ userId: 'u1', visibility: 'private' });
+    const validId = await seedChannel({ userId: 'u1', visibility: 'private' });
 
     const response = await post(
       jobPayload({
@@ -218,7 +212,7 @@ describe('POST /api/jobs channel authorisation', () => {
   });
 
   it('collapses duplicate ids across both accepted shapes into a single stored reference', async () => {
-    const channelId = seedChannel();
+    const channelId = await seedChannel();
 
     const response = await post(jobPayload({ notificationAdapter: [channelId, { configuredAdapterId: channelId }] }));
 
@@ -236,13 +230,13 @@ describe('POST /api/jobs channel authorisation', () => {
 
   it('re-validates on update, rejecting a job that already referenced a channel the resubmitting user may no longer use', async () => {
     // Bob's channel starts out visible to everyone, so Alice may reference it when she first saves.
-    const channelId = seedChannel({ userId: 'u2', visibility: 'everyone' });
+    const channelId = await seedChannel({ userId: 'u2', visibility: 'everyone' });
     const createResponse = await post(jobPayload({ notificationAdapter: [{ configuredAdapterId: channelId }] }));
     expect(createResponse.statusCode).toBe(200);
     const jobId = soleJobRow().id;
 
     // Bob demotes his channel to private.
-    storage.upsertChannel({
+    await storage.upsertChannel({
       id: channelId,
       userId: 'u2',
       adapterId: 'telegram',

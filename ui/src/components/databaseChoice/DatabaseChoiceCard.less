@@ -1,0 +1,78 @@
+/*
+ * Copyright (c) 2026 by Christian Kellner.
+ * Licensed under Apache-2.0 with Commons Clause and Attribution/Naming Clause
+ */
+
+@import '../../tokens.less';
+
+.databaseChoice {
+  overflow: hidden;
+  border: 1px solid @color-border;
+  border-radius: @radius-card;
+  background: @color-surface;
+
+  &__main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: @space-4;
+    padding: @space-6;
+  }
+
+  &__icon {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border: 1px solid @color-border;
+    border-radius: 10px;
+    background: @color-elevated;
+    color: @color-text;
+    // The stroke icons are 1em.
+    font-size: 22px;
+  }
+
+  &__text {
+    flex: 1 1 320px;
+    min-width: 0;
+  }
+
+  &__title {
+    margin: 0;
+    font-size: @text-lg;
+    font-weight: @weight-strong;
+  }
+
+  &__body {
+    max-width: 72ch;
+    margin: @space-2 0 0;
+    color: @color-muted;
+    font-size: @text-base;
+    line-height: 1.55;
+
+    code {
+      color: @color-text;
+      font-family: @font-mono;
+      font-size: @text-sm;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  &__later {
+    margin: @space-2 0 0;
+    color: @color-muted;
+    font-size: @text-sm;
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: @space-2;
+    padding: @space-4 @space-6;
+    border-top: 1px solid @color-border;
+    background: @color-base;
+  }
+}

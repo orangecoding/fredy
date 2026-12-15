@@ -78,8 +78,8 @@ describe('the write gate honours the scope the connection was approved for', () 
     expect(error).toContain('Authentication required');
   });
 
-  it('leaves the read tools alone - scopes do not narrow reading', () => {
-    const { user, error } = authenticateToolCall(extra({ userId: 'u1', scopes: ['mcp:read'] }), 'list_jobs');
+  it('leaves the read tools alone - scopes do not narrow reading', async () => {
+    const { user, error } = await authenticateToolCall(extra({ userId: 'u1', scopes: ['mcp:read'] }), 'list_jobs');
 
     expect(error).toBeNull();
     expect(user.id).toBe('u1');
@@ -115,13 +115,16 @@ describe('the demo is read-only over MCP', () => {
 });
 
 describe('scopes survive the trip from the token to the tool call', () => {
-  it('carries them out of an OAuth token', () => {
-    const auth = authenticateRequest({ headers: { authorization: 'Bearer oauth-token' } }, 'https://fredy/api/mcp');
+  it('carries them out of an OAuth token', async () => {
+    const auth = await authenticateRequest(
+      { headers: { authorization: 'Bearer oauth-token' } },
+      'https://fredy/api/mcp',
+    );
     expect(auth).toEqual({ userId: 'u1', scopes: ['mcp:read'] });
   });
 
-  it('reports none for a manually issued token', () => {
-    const auth = authenticateRequest({ headers: { authorization: 'Bearer fredy_abc' } }, 'https://fredy/api/mcp');
+  it('reports none for a manually issued token', async () => {
+    const auth = await authenticateRequest({ headers: { authorization: 'Bearer fredy_abc' } }, 'https://fredy/api/mcp');
     expect(auth).toEqual({ userId: 'u1' });
     expect(auth.scopes).toBeUndefined();
   });

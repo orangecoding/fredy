@@ -5,7 +5,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('../../lib/services/storage/SqliteConnection.js', () => ({ default: { query: () => [], execute: () => {} } }));
+vi.mock('../../lib/services/storage/db.js', () => ({ default: { query: () => [], execute: () => {} } }));
 
 const { toClientJob } = await import('../../lib/api/routes/jobRouter.js');
 

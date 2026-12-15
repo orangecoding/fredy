@@ -10,7 +10,7 @@ const jobStoragePath = root + '/lib/services/storage/jobStorage.js';
 const userStoragePath = root + '/lib/services/storage/userStorage.js';
 const settingsStoragePath = root + '/lib/services/storage/settingsStorage.js';
 const listingsStoragePath = root + '/lib/services/storage/listingsStorage.js';
-const sqlitePath = root + '/lib/services/storage/SqliteConnection.js';
+const dbPath = root + '/lib/services/storage/db.js';
 const geocodingCronPath = root + '/lib/services/crons/geocoding-cron.js';
 const loggerPath = root + '/lib/services/logger.js';
 const configuredAdapterStoragePath = root + '/lib/services/storage/configuredAdapterStorage.js';
@@ -64,8 +64,8 @@ async function loadService() {
       state.inactiveDeletes.push(jobId);
     },
   }));
-  vi.doMock(sqlitePath, () => ({
-    default: { withTransaction: (cb) => cb() },
+  vi.doMock(dbPath, () => ({
+    default: { withTransaction: (callback) => callback() },
   }));
   vi.doMock(geocodingCronPath, () => ({
     runGeoCordTask: () => {

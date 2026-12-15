@@ -3,8 +3,7 @@
  * Licensed under Apache-2.0 with Commons Clause and Attribution/Naming Clause
  */
 
-import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
-import Database from 'better-sqlite3';
+import { vi, describe, it, expect, beforeEach } from 'vitest';
 
 /**
  * The retention purge is the only place in Fredy that deletes listings without a human asking for it,
@@ -21,174 +20,140 @@ describe('purgeExpiredInactiveListings', () => {
   const NOW = 1_800_000_000_000;
 
   beforeEach(async () => {
-    db = new Database(':memory:');
-    db.exec(`
-      CREATE TABLE listings (
-        id TEXT PRIMARY KEY,
-        job_id TEXT,
-        provider TEXT,
-        title TEXT,
-        address TEXT,
-        price REAL,
-        size REAL,
-        rooms REAL,
-        is_active INTEGER,
-        manually_deleted INTEGER DEFAULT 0,
-        inactive_since INTEGER,
-        active_check_failures INTEGER DEFAULT 0
-      );
-      CREATE TABLE watch_list (id TEXT PRIMARY KEY, listing_id TEXT, user_id TEXT);
-      CREATE TABLE listing_attachments (
-        id TEXT PRIMARY KEY,
-        listing_id TEXT,
-        filename TEXT,
-        mime_type TEXT,
-        size INTEGER,
-        content BLOB,
-        created_at INTEGER
-      );
-    `);
+    vi.resetModules();
+    const { addJobs, addUsers, createTestDb } = await import('../helpers/testDb.js');
+    db = await createTestDb();
+    await addJobs('job-1');
+    await addUsers('u1');
 
     removeEntry = vi.fn();
-    vi.resetModules();
-    vi.doMock('../../lib/services/storage/SqliteConnection.js', () => ({
-      default: {
-        getConnection: () => db,
-        query: (sql, params) => db.prepare(sql).all(params),
-        execute: (sql, params) => db.prepare(sql).run(params),
-        withTransaction: (callback) => db.transaction(() => callback(db))(),
-      },
-    }));
     vi.doMock('../../lib/services/similarity-check/similarityCache.js', () => ({ removeEntry }));
     listingsStorage = await import('../../lib/services/storage/listingsStorage.js');
   });
 
-  afterEach(() => db.close());
-
-  const addListing = (
+  const addListing = async (
     id,
     { isActive = 0, inactiveSince = NOW - 30 * DAY, deleted = 0, title = 'flat', address = 'street 1' } = {},
   ) =>
-    db
-      .prepare(
-        `INSERT INTO listings (id, job_id, title, address, price, is_active, manually_deleted, inactive_since)
+    await db.execute(
+      `INSERT INTO listings (id, job_id, title, address, price, is_active, manually_deleted, inactive_since)
          VALUES (?,?,?,?,?,?,?,?)`,
-      )
-      .run(id, 'job-1', title, address, 1000, isActive, deleted, inactiveSince);
+      [id, 'job-1', title, address, 1000, isActive, deleted, inactiveSince],
+    );
 
-  const watch = (listingId) =>
-    db
-      .prepare(`INSERT INTO watch_list (id, listing_id, user_id) VALUES (?,?,?)`)
-      .run(`w-${listingId}`, listingId, 'u1');
+  const watch = async (listingId) =>
+    await db.execute(`INSERT INTO watch_list (id, listing_id, user_id) VALUES (?,?,?)`, [
+      `w-${listingId}`,
+      listingId,
+      'u1',
+    ]);
 
-  const attach = (listingId) =>
-    db
-      .prepare(
-        `INSERT INTO listing_attachments (id, listing_id, filename, mime_type, size, content, created_at)
+  const attach = async (listingId) =>
+    await db.execute(
+      `INSERT INTO listing_attachments (id, listing_id, filename, mime_type, size, content, created_at)
          VALUES (?,?,?,?,?,?,?)`,
-      )
-      .run(`a-${listingId}`, listingId, 'expose.pdf', 'application/pdf', 8, Buffer.from('%PDF-1.7'), NOW);
+      [`a-${listingId}`, listingId, 'expose.pdf', 'application/pdf', 8, Buffer.from('%PDF-1.7'), NOW],
+    );
 
-  const purge = (retentionDays = 14) => listingsStorage.purgeExpiredInactiveListings({ retentionDays, now: NOW });
-  const remainingIds = () =>
-    db
-      .prepare(`SELECT id FROM listings ORDER BY id`)
-      .all()
-      .map((row) => row.id);
+  const purge = async (retentionDays = 14) =>
+    await listingsStorage.purgeExpiredInactiveListings({ retentionDays, now: NOW });
+  const remainingIds = async () => (await db.query(`SELECT id FROM listings ORDER BY id`)).map((row) => row.id);
 
-  it('deletes a listing that has been offline longer than the retention period', () => {
-    addListing('long-gone', { inactiveSince: NOW - 15 * DAY });
-    expect(purge(14).changes).toBe(1);
-    expect(remainingIds()).toEqual([]);
+  it('deletes a listing that has been offline longer than the retention period', async () => {
+    await addListing('long-gone', { inactiveSince: NOW - 15 * DAY });
+    expect((await purge(14)).changes).toBe(1);
+    expect(await remainingIds()).toEqual([]);
   });
 
-  it('keeps a listing that is still inside its grace period', () => {
-    addListing('recently-gone', { inactiveSince: NOW - 13 * DAY });
-    expect(purge(14).changes).toBe(0);
-    expect(remainingIds()).toEqual(['recently-gone']);
+  it('keeps a listing that is still inside its grace period', async () => {
+    await addListing('recently-gone', { inactiveSince: NOW - 13 * DAY });
+    expect((await purge(14)).changes).toBe(0);
+    expect(await remainingIds()).toEqual(['recently-gone']);
   });
 
-  it('deletes exactly on the boundary and not a millisecond before', () => {
+  it('deletes exactly on the boundary and not a millisecond before', async () => {
     // 14 days configured: the listing survives day 14 and goes on day 15.
-    addListing('boundary', { inactiveSince: NOW - 14 * DAY });
-    addListing('one-ms-short', { inactiveSince: NOW - 14 * DAY + 1 });
-    purge(14);
-    expect(remainingIds()).toEqual(['one-ms-short']);
+    await addListing('boundary', { inactiveSince: NOW - 14 * DAY });
+    await addListing('one-ms-short', { inactiveSince: NOW - 14 * DAY + 1 });
+    await purge(14);
+    expect(await remainingIds()).toEqual(['one-ms-short']);
   });
 
-  it('never touches an active listing', () => {
-    addListing('alive', { isActive: 1, inactiveSince: null });
+  it('never touches an active listing', async () => {
+    await addListing('alive', { isActive: 1, inactiveSince: null });
     // Defensive: a stale timestamp on an active row must not be enough to delete it.
-    addListing('alive-with-stamp', { isActive: 1, inactiveSince: NOW - 90 * DAY });
-    purge(14);
-    expect(remainingIds()).toEqual(['alive', 'alive-with-stamp']);
+    await addListing('alive-with-stamp', { isActive: 1, inactiveSince: NOW - 90 * DAY });
+    await purge(14);
+    expect(await remainingIds()).toEqual(['alive', 'alive-with-stamp']);
   });
 
-  it('keeps listings whose availability was never determined', () => {
+  it('keeps listings whose availability was never determined', async () => {
     // is_active IS NULL means "unknown", which is not the same as gone.
-    addListing('unknown', { isActive: null, inactiveSince: null });
-    purge(14);
-    expect(remainingIds()).toEqual(['unknown']);
+    await addListing('unknown', { isActive: null, inactiveSince: null });
+    await purge(14);
+    expect(await remainingIds()).toEqual(['unknown']);
   });
 
-  it('keeps an inactive listing that has no timestamp at all', () => {
-    addListing('no-stamp', { inactiveSince: null });
-    purge(14);
-    expect(remainingIds()).toEqual(['no-stamp']);
+  it('keeps an inactive listing that has no timestamp at all', async () => {
+    await addListing('no-stamp', { inactiveSince: null });
+    await purge(14);
+    expect(await remainingIds()).toEqual(['no-stamp']);
   });
 
-  it('never deletes a listing on somebody watch list', () => {
-    addListing('favourite', { inactiveSince: NOW - 400 * DAY });
-    watch('favourite');
-    expect(purge(14).changes).toBe(0);
-    expect(remainingIds()).toEqual(['favourite']);
+  it('never deletes a listing on somebody watch list', async () => {
+    await addListing('favourite', { inactiveSince: NOW - 400 * DAY });
+    await watch('favourite');
+    expect((await purge(14)).changes).toBe(0);
+    expect(await remainingIds()).toEqual(['favourite']);
   });
 
-  it('never deletes a listing somebody attached documents to', () => {
+  it('never deletes a listing somebody attached documents to', async () => {
     // Uploading the exposé is the point of keeping a listing whose ad is gone. Deleting it on a
     // timer would delete exactly the records the upload feature exists to preserve.
-    addListing('documented', { inactiveSince: NOW - 400 * DAY });
-    attach('documented');
-    expect(purge(14).changes).toBe(0);
-    expect(remainingIds()).toEqual(['documented']);
+    await addListing('documented', { inactiveSince: NOW - 400 * DAY });
+    await attach('documented');
+    expect((await purge(14)).changes).toBe(0);
+    expect(await remainingIds()).toEqual(['documented']);
   });
 
-  it('deletes an expired listing again once its last document is gone', () => {
-    addListing('was-documented', { inactiveSince: NOW - 400 * DAY });
-    attach('was-documented');
-    expect(purge(14).changes).toBe(0);
+  it('deletes an expired listing again once its last document is gone', async () => {
+    await addListing('was-documented', { inactiveSince: NOW - 400 * DAY });
+    await attach('was-documented');
+    expect((await purge(14)).changes).toBe(0);
 
-    db.prepare(`DELETE FROM listing_attachments WHERE listing_id = 'was-documented'`).run();
-    expect(purge(14).changes).toBe(1);
-    expect(remainingIds()).toEqual([]);
+    await db.execute(`DELETE FROM listing_attachments WHERE listing_id = 'was-documented'`);
+    expect((await purge(14)).changes).toBe(1);
+    expect(await remainingIds()).toEqual([]);
   });
 
-  it('deletes an expired listing the user had already hidden', () => {
-    addListing('hidden', { deleted: 1, inactiveSince: NOW - 20 * DAY });
-    purge(14);
-    expect(remainingIds()).toEqual([]);
+  it('deletes an expired listing the user had already hidden', async () => {
+    await addListing('hidden', { deleted: 1, inactiveSince: NOW - 20 * DAY });
+    await purge(14);
+    expect(await remainingIds()).toEqual([]);
   });
 
-  it('deletes nothing when retention is disabled', () => {
-    addListing('gone', { inactiveSince: NOW - 400 * DAY });
-    expect(purge(0).changes).toBe(0);
-    expect(listingsStorage.purgeExpiredInactiveListings({ retentionDays: undefined, now: NOW }).changes).toBe(0);
-    expect(remainingIds()).toEqual(['gone']);
+  it('deletes nothing when retention is disabled', async () => {
+    await addListing('gone', { inactiveSince: NOW - 400 * DAY });
+    expect((await purge(0)).changes).toBe(0);
+    expect((await listingsStorage.purgeExpiredInactiveListings({ retentionDays: undefined, now: NOW })).changes).toBe(
+      0,
+    );
+    expect(await remainingIds()).toEqual(['gone']);
   });
 
-  it('does not evict an inactive listing from the similarity cache', () => {
+  it('does not evict an inactive listing from the similarity cache', async () => {
     // Going inactive took it out of the cache already. Evicting it again would drop the count of
     // another listing sharing its content hash, and that one would be notified a second time.
-    addListing('gone', { title: 'Nice flat', address: 'Main street 3' });
-    purge(14);
-    expect(remainingIds()).toEqual([]);
+    await addListing('gone', { title: 'Nice flat', address: 'Main street 3' });
+    await purge(14);
+    expect(await remainingIds()).toEqual([]);
     expect(removeEntry).not.toHaveBeenCalled();
   });
 
-  it('does not evict a listing the user had hidden by hand', () => {
+  it('does not evict a listing the user had hidden by hand', async () => {
     // A hidden listing was never in the cache, so evicting it would drop somebody else's entry.
-    addListing('hidden', { deleted: 1 });
-    purge(14);
+    await addListing('hidden', { deleted: 1 });
+    await purge(14);
     expect(removeEntry).not.toHaveBeenCalled();
   });
 });

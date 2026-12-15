@@ -11,6 +11,7 @@ export default defineConfig({
     environment: 'node',
     include: ['test/**/*.test.js'],
     globalSetup: ['./test/globalSetup.js'],
+    setupFiles: ['./test/helpers/dropTestDatabases.js'],
     testTimeout: 60000,
     reporters: ['verbose'],
     pool: 'threads',

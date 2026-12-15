@@ -7,7 +7,8 @@ import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import path from 'path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { migratedDatabase, sqliteConnectionFor } from '../mocks/migratedDatabase.js';
+import { migratedDatabase } from '../mocks/migratedDatabase.js';
+import { facadeModuleFor } from '../helpers/testDb.js';
 
 /*
  * The administration tools as a model actually uses them: read something, then change it based on
@@ -73,7 +74,10 @@ beforeEach(async () => {
   db = await migratedDatabase();
   caller = ALICE;
   vi.resetModules();
-  vi.doMock(root + '/lib/services/storage/SqliteConnection.js', () => sqliteConnectionFor(() => db));
+  vi.doMock(
+    root + '/lib/services/storage/db.js',
+    facadeModuleFor(() => db),
+  );
   // The token check is its own tested layer. Everything after it - the ownership rules included -
   // runs for real.
   vi.doMock(root + '/lib/mcp/mcpAuthentication.js', async (importOriginal) => ({
@@ -106,7 +110,7 @@ beforeEach(async () => {
   db.exec(`
     INSERT INTO users (id, username, password, is_admin) VALUES ('alice', 'alice', 'x', 0), ('bob', 'bob', 'x', 0);
   `);
-  channelStorage.upsertChannel({
+  await channelStorage.upsertChannel({
     id: 'c1',
     userId: 'alice',
     adapterId: 'telegram',
@@ -114,7 +118,7 @@ beforeEach(async () => {
     fields: { token: 'secret-bot-token', chatId: '111' },
     visibility: 'private',
   });
-  jobStorage.upsertJob({
+  await jobStorage.upsertJob({
     jobId: 'job-1',
     userId: 'alice',
     name: 'Köln rent',
@@ -129,7 +133,7 @@ beforeEach(async () => {
     shareWithUsers: [],
     dealType: 'rent',
   });
-  jobStorage.upsertJob({
+  await jobStorage.upsertJob({
     jobId: 'bob-job',
     userId: 'bob',
     name: 'Bob',
@@ -155,7 +159,7 @@ describe('get_job, then update_job', () => {
     const result = await callTool('update_job', { jobId: 'job-1', providerUrls: [...listed, BONN_URL] });
 
     expect(result.isError).toBeUndefined();
-    expect(jobStorage.getJob('job-1').provider).toEqual([
+    expect((await jobStorage.getJob('job-1')).provider).toEqual([
       { id: 'immoscout', name: 'Immoscout', url: KOELN_URL, enabled: true },
       { id: 'immowelt', name: 'Immowelt', url: WELT_URL, enabled: false },
       { id: 'immoscout', name: 'Immoscout', url: BONN_URL, enabled: true },
@@ -172,13 +176,13 @@ describe('update_channel', () => {
 
     expect(result.isError).toBeUndefined();
     expect(textOf(result)).not.toContain('secret-bot-token');
-    expect(channelStorage.getChannel('c1').fields).toEqual({ token: 'secret-bot-token', chatId: '222' });
+    expect((await channelStorage.getChannel('c1')).fields).toEqual({ token: 'secret-bot-token', chatId: '222' });
   });
 });
 
 describe('get_user_settings, then update_user_settings', () => {
   it('changes one finance value from what get_user_settings shows, and keeps the rest', async () => {
-    settingsStorage.upsertSettings(
+    await settingsStorage.upsertSettings(
       {
         finance_profile: {
           personA: { label: 'A', enabled: true, age: 35, primaryIncome: 3000, secondaryIncome: 0 },
@@ -201,7 +205,7 @@ describe('get_user_settings, then update_user_settings', () => {
     });
 
     expect(result.isError).toBeUndefined();
-    const stored = settingsStorage.getUserSettings('alice');
+    const stored = await settingsStorage.getUserSettings('alice');
     expect(stored.finance_profile).toEqual({
       personA: { label: 'A', enabled: true, age: 35, primaryIncome: 4000, secondaryIncome: 0 },
       livingCosts: 900,

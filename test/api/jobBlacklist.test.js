@@ -6,16 +6,9 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import Database from 'better-sqlite3';
 import Fastify from 'fastify';
+import { facadeOver } from '../helpers/testDb.js';
 
 let db;
-
-vi.mock('../../lib/services/storage/SqliteConnection.js', () => ({
-  default: {
-    query: (sql, params = {}) => db.prepare(sql).all(params),
-    execute: (sql, params = {}) => db.prepare(sql).run(params),
-    withTransaction: (cb) => db.transaction(() => cb(db))(),
-  },
-}));
 
 vi.mock('../../lib/services/storage/settingsStorage.js', () => ({
   getSettings: async () => ({ demoMode: false }),
@@ -44,6 +37,7 @@ describe('POST /api/jobs/:jobId/blacklist', () => {
   beforeEach(async () => {
     currentUser = ALICE;
     db = new Database(':memory:');
+    await facadeOver(db);
     db.exec(`
       CREATE TABLE jobs (
         id TEXT PRIMARY KEY,

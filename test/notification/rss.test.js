@@ -3,20 +3,11 @@
  * Licensed under Apache-2.0 with Commons Clause and Attribution/Naming Clause
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import Database from 'better-sqlite3';
-import { up as createChannelTable } from '../../lib/services/storage/migrations/sql/32.configured-adapters.js';
-import { up as createFeedTable } from '../../lib/services/storage/migrations/sql/58.notification-feed-items.js';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { addUsers, createTestDb } from '../helpers/testDb.js';
 
 let db;
 
-vi.mock('../../lib/services/storage/SqliteConnection.js', () => ({
-  default: {
-    query: (sql, params = {}) => db.prepare(sql).all(params),
-    execute: (sql, params = {}) => db.prepare(sql).run(params),
-    withTransaction: (cb) => db.transaction(() => cb(db))(),
-  },
-}));
 vi.mock('../../lib/services/storage/jobStorage.js', () => ({
   getJob: (jobKey) => (jobKey === 'job-1' ? { id: 'job-1', name: 'Berlin flats' } : null),
 }));
@@ -43,27 +34,18 @@ const listing = {
  */
 const configFor = (token) => [{ id: 'rss', fields: { token } }];
 
-const seedChannel = (id, token) =>
-  db
-    .prepare(
-      `INSERT INTO configured_adapter (id, user_id, adapter_id, name, fields, visibility, created_at, updated_at)
+const seedChannel = async (id, token) =>
+  await db.execute(
+    `INSERT INTO configured_adapter (id, user_id, adapter_id, name, fields, visibility, created_at, updated_at)
        VALUES (?, 'u1', 'rss', ?, ?, 'private', 0, 0)`,
-    )
-    .run(id, `Feed ${id}`, JSON.stringify({ token }));
+    [id, `Feed ${id}`, JSON.stringify({ token })],
+  );
 
-beforeEach(() => {
-  db = new Database(':memory:');
-  db.pragma('foreign_keys = ON');
-  db.exec(`CREATE TABLE users (id TEXT PRIMARY KEY); INSERT INTO users (id) VALUES ('u1');`);
-  db.exec(`CREATE TABLE jobs (id TEXT PRIMARY KEY, user_id TEXT, notification_adapter TEXT);`);
-  createChannelTable(db);
-  createFeedTable(db);
-  seedChannel('c1', 'token-1');
-  seedChannel('c2', 'token-2');
-});
-
-afterEach(() => {
-  db.close();
+beforeEach(async () => {
+  db = await createTestDb();
+  await addUsers('u1');
+  await seedChannel('c1', 'token-1');
+  await seedChannel('c2', 'token-2');
 });
 
 describe('rss notification adapter', () => {
@@ -79,8 +61,8 @@ describe('rss notification adapter', () => {
       baseUrl: 'https://fredy.example',
     });
 
-    expect(feedStorage.getFeedItems('c2')).toEqual([]);
-    const [item] = feedStorage.getFeedItems('c1');
+    expect(await feedStorage.getFeedItems('c2')).toEqual([]);
+    const [item] = await feedStorage.getFeedItems('c1');
     expect(item).toMatchObject({
       kind: 'listing',
       title: 'Berlin flats: Bright two rooms',
@@ -97,7 +79,7 @@ describe('rss notification adapter', () => {
 
   it('falls back to the job key when the job is gone, as on a test call', async () => {
     await send({ newListings: [listing], notificationConfig: configFor('token-1'), jobKey: 'TestJob' });
-    expect(feedStorage.getFeedItems('c1')[0].title).toBe('TestJob: Bright two rooms');
+    expect((await feedStorage.getFeedItems('c1'))[0].title).toBe('TestJob: Bright two rooms');
   });
 
   it('keeps a price change as an item of its own', async () => {
@@ -116,7 +98,7 @@ describe('rss notification adapter', () => {
       jobKey: 'job-1',
     });
 
-    const items = feedStorage.getFeedItems('c1');
+    const items = await feedStorage.getFeedItems('c1');
     expect(items.map((item) => item.kind)).toEqual(['priceChange', 'listing']);
     expect(items[0].title).toBe('Berlin flats: Price drop: 1.200 € -> 1.100 € (-8.3%)');
     expect(items[0].id).not.toBe(items[1].id);
@@ -139,26 +121,24 @@ describe('rss notification adapter', () => {
     }));
     await send({ newListings: many, notificationConfig: configFor('token-1'), jobKey: 'job-1' });
 
-    const items = feedStorage.getFeedItems('c1');
+    const items = await feedStorage.getFeedItems('c1');
     expect(items).toHaveLength(feedStorage.MAX_FEED_ITEMS);
     expect(items[0].title).toBe(`Berlin flats: Flat ${feedStorage.MAX_FEED_ITEMS + 4}`);
     expect(items.at(-1).title).toBe('Berlin flats: Flat 5');
-    expect(db.prepare('SELECT COUNT(1) AS n FROM notification_feed_item').get().n).toBe(feedStorage.MAX_FEED_ITEMS);
+    expect((await db.get('SELECT COUNT(1) AS n FROM notification_feed_item')).n).toBe(feedStorage.MAX_FEED_ITEMS);
   });
 
   it('drops the feed together with its channel', async () => {
     await send({ newListings: [listing], notificationConfig: configFor('token-1'), jobKey: 'job-1' });
-    db.prepare(`DELETE FROM configured_adapter WHERE id = 'c1'`).run();
-    expect(db.prepare('SELECT COUNT(1) AS n FROM notification_feed_item').get().n).toBe(0);
+    await db.execute(`DELETE FROM configured_adapter WHERE id = 'c1'`);
+    expect((await db.get('SELECT COUNT(1) AS n FROM notification_feed_item')).n).toBe(0);
   });
 
-  it('only finds rss channels by token', () => {
-    db.prepare(
-      `INSERT INTO configured_adapter (id, user_id, adapter_id, name, fields, visibility, created_at, updated_at)
-       VALUES ('t1', 'u1', 'telegram', 'Chat', '{"token":"bot-token"}', 'private', 0, 0)`,
-    ).run();
-    expect(feedStorage.getFeedChannel('bot-token')).toBeNull();
-    expect(feedStorage.getFeedChannel('token-2')?.id).toBe('c2');
-    expect(feedStorage.getFeedChannel(undefined)).toBeNull();
+  it('only finds rss channels by token', async () => {
+    await db.execute(`INSERT INTO configured_adapter (id, user_id, adapter_id, name, fields, visibility, created_at, updated_at)
+       VALUES ('t1', 'u1', 'telegram', 'Chat', '{"token":"bot-token"}', 'private', 0, 0)`);
+    expect(await feedStorage.getFeedChannel('bot-token')).toBeNull();
+    expect((await feedStorage.getFeedChannel('token-2'))?.id).toBe('c2');
+    expect(await feedStorage.getFeedChannel(undefined)).toBeNull();
   });
 });

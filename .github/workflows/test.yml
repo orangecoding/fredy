@@ -20,3 +20,31 @@ jobs:
 
       - run: yarn install
       - run: yarn test:offline
+
+  # The same suite on PostgreSQL: storage tests run on a fresh database per file on this server.
+  test-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: 'yarn'
+
+      - run: yarn install
+      - run: yarn test:offline
+        env:
+          TEST_PG_URL: postgres://postgres:postgres@localhost:5432/postgres

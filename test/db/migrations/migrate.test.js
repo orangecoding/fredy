@@ -3,318 +3,119 @@
  * Licensed under Apache-2.0 with Commons Clause and Attribution/Naming Clause
  */
 
-import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import db from '../../../lib/services/storage/db.js';
+import { createTestDb } from '../../helpers/testDb.js';
+import {
+  runMigrations,
+  MIGRATIONS_DIR,
+  LAST_SQLITE_ONLY_MIGRATION,
+} from '../../../lib/services/storage/migrations/migrate.js';
 
-// We will fully mock fs, crypto, SqliteConnection, and dynamic import of migration modules
+let dir;
 
-describe('db/migrations/migrate.js - runMigrations', () => {
-  let calls;
-  let runMigrations;
-  let prevExitCode;
+// Migrations up to 63 only ever run on SQLite: a PostgreSQL database starts from the baseline schema
+// and records them as applied.
+const onPostgres = Boolean(process.env.TEST_PG_URL);
 
-  beforeEach(async () => {
-    calls = {
-      fs: { existsSync: [], mkdirSync: [], readdirSync: [], readFileSync: [] },
-      sql: {
-        getConnection: 0,
-        tableExists: false,
-        query: [],
-        execute: [],
-        withTransaction: [],
-        optimize: 0,
-      },
-      logs: { info: [], warn: [], error: [] },
-    };
+/** Write a migration file into the test's own migrations folder. */
+const write = (name, source) => fs.writeFileSync(path.join(dir, name), source);
 
-    // Mock fs to avoid touching disk
-    const fsMock = {
-      existsSync: (p) => {
-        calls.fs.existsSync.push(p);
-        return true;
-      },
-      mkdirSync: (p, opts) => {
-        calls.fs.mkdirSync.push({ p, opts });
-      },
-      readdirSync: (p) => {
-        calls.fs.readdirSync.push(p);
-        return [];
-      },
-      readFileSync: (p) => {
-        calls.fs.readFileSync.push(p);
-        return Buffer.from('dummy');
-      },
-    };
+beforeEach(async () => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fredy-migrations-'));
+  fs.copyFileSync(path.join(MIGRATIONS_DIR, '0.init.js'), path.join(dir, '0.init.js'));
+  await createTestDb({ migrate: false });
+});
 
-    // Mock crypto sha256
-    const cryptoMock = {
-      createHash: () => ({ update: () => ({ digest: () => 'sha256sum' }) }),
-    };
+afterEach(() => {
+  fs.rmSync(dir, { recursive: true, force: true });
+});
 
-    // Mock logger
-    const loggerMock = {
-      info: (...a) => calls.logs.info.push(a),
-      warn: (...a) => calls.logs.warn.push(a),
-      error: (...a) => calls.logs.error.push(a),
-    };
-
-    // Mock SqliteConnection
-    const sqlMock = {
-      getConnection: () => {
-        calls.sql.getConnection += 1;
-        return {};
-      },
-      tableExists: () => calls.sql.tableExists,
-      query: (sql) => {
-        calls.sql.query.push(sql);
-        return [];
-      },
-      execute: (sql, params) => {
-        calls.sql.execute.push({ sql, params });
-        return { changes: 1 };
-      },
-      withTransaction: (cb) => {
-        calls.sql.withTransaction.push(true);
-        const db = {
-          prepare: (s) => ({ run: (...args) => calls.sql.execute.push({ sql: s, params: args }) }),
-        };
-        return cb(db);
-      },
-      optimize: () => {
-        calls.sql.optimize += 1;
-      },
-    };
-
-    const path = await import('node:path');
-    const ROOT = path.resolve('.');
-    const sqlPath = path.join(ROOT, 'lib', 'services', 'storage', 'SqliteConnection.js');
-    const loggerPath = path.join(ROOT, 'lib', 'services', 'logger.js');
-
-    vi.resetModules();
-    vi.doMock('fs', () => ({ default: fsMock, ...fsMock }));
-    vi.doMock('crypto', () => ({ default: cryptoMock, ...cryptoMock }));
-    vi.doMock(sqlPath, () => ({ default: sqlMock }));
-    vi.doMock(loggerPath, () => ({ default: loggerMock }));
-
-    const mod = await import('../../../lib/services/storage/migrations/migrate.js');
-    runMigrations = mod.runMigrations;
-
-    // remember original exitCode to restore later
-    prevExitCode = process.exitCode;
+describe('runMigrations', () => {
+  it('treats migrations up to 63 as SQLite-only', () => {
+    expect(LAST_SQLITE_ONLY_MIGRATION).toBe(63);
   });
 
-  afterEach(() => {
-    // restore original process.exitCode
-    process.exitCode = prevExitCode;
+  it('returns without touching the database when the folder holds no migration', async () => {
+    fs.rmSync(path.join(dir, '0.init.js'));
+    await runMigrations({ dir });
+    expect(await db.listTables()).toEqual([]);
   });
 
-  it('logs and returns when no migration files are found', async () => {
+  it.skipIf(!onPostgres)('records SQLite-only migrations on PostgreSQL without running them', async () => {
+    write('1.a.js', "export function up(db) { db.exec('CREATE TABLE a (v INTEGER)'); }");
+    await runMigrations({ dir });
+    expect(await db.tableExists('a')).toBe(false);
+    expect(await db.tableExists('listings')).toBe(true);
+    const names = (await db.query('SELECT name FROM schema_migrations ORDER BY id')).map((r) => r.name);
+    expect(names).toEqual(['0.init.js', '1.a.js']);
+  });
+
+  it.skipIf(onPostgres)('applies SQLite-only migrations and records each', async () => {
+    write('1.a.js', "export function up(db) { db.exec('CREATE TABLE a (v INTEGER); INSERT INTO a VALUES (1)'); }");
+    await runMigrations({ dir });
+    expect(await db.query('SELECT v FROM a')).toEqual([{ v: 1 }]);
+    const names = (await db.query('SELECT name FROM schema_migrations ORDER BY id')).map((r) => r.name);
+    expect(names).toEqual(['0.init.js', '1.a.js']);
+  });
+
+  it.skipIf(onPostgres)('skips a migration it already applied', async () => {
+    write(
+      '1.a.js',
+      "export function up(db) { db.exec('CREATE TABLE IF NOT EXISTS a (v INTEGER); INSERT INTO a VALUES (1)'); }",
+    );
+    await runMigrations({ dir });
+    await runMigrations({ dir });
+    expect(await db.query('SELECT v FROM a')).toEqual([{ v: 1 }]);
+  });
+
+  it.skipIf(onPostgres)(
+    'repairs the checksum of an applied migration whose file changed, without running it again',
+    async () => {
+      write('1.a.js', "export function up(db) { db.exec('CREATE TABLE a (v INTEGER); INSERT INTO a VALUES (1)'); }");
+      await runMigrations({ dir });
+      const before = (await db.get("SELECT checksum FROM schema_migrations WHERE name = '1.a.js'")).checksum;
+      fs.appendFileSync(path.join(dir, '1.a.js'), '\n// reworded\n');
+      await runMigrations({ dir });
+      const after = (await db.get("SELECT checksum FROM schema_migrations WHERE name = '1.a.js'")).checksum;
+      expect(after).not.toBe(before);
+      expect(await db.query('SELECT v FROM a')).toEqual([{ v: 1 }]);
+    },
+  );
+
+  it.skipIf(onPostgres)('rolls back a failing SQLite-only migration and names it', async () => {
+    write('1.bad.js', "export function up(db) { db.exec('CREATE TABLE b (v INTEGER)'); throw new Error('nope'); }");
+    await expect(runMigrations({ dir })).rejects.toThrow('Migration failed and was rolled back: 1.bad.js');
+    expect(await db.tableExists('b')).toBe(false);
+    expect(await db.get("SELECT 1 AS found FROM schema_migrations WHERE name = '1.bad.js'")).toBeUndefined();
+  });
+
+  it('runs a migration above 63 with the facade transaction', async () => {
+    write(
+      '64.test.js',
+      "export async function up(tx) { await tx.execute('CREATE TABLE z (id INTEGER)'); await tx.execute('INSERT INTO z VALUES (1)'); }",
+    );
+    await runMigrations({ dir });
+    expect(await db.query('SELECT id FROM z')).toEqual([{ id: 1 }]);
+    const row = await db.get("SELECT applied_at FROM schema_migrations WHERE name = '64.test.js'");
+    expect(row.applied_at).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
+  });
+
+  it('rolls back a failing async migration and names it', async () => {
+    write(
+      '64.bad.js',
+      "export async function up(tx) { await tx.execute('CREATE TABLE y (id INTEGER)'); throw new Error('nope'); }",
+    );
+    await expect(runMigrations({ dir })).rejects.toThrow('Migration failed and was rolled back: 64.bad.js');
+    expect(await db.tableExists('y')).toBe(false);
+    expect(await db.get("SELECT 1 AS found FROM schema_migrations WHERE name = '64.bad.js'")).toBeUndefined();
+  });
+
+  it('applies every shipped migration on a fresh database', async () => {
     await runMigrations();
-    expect(calls.logs.info.some((a) => String(a[0]).includes('No migration files'))).toBe(true);
-    expect(calls.sql.getConnection).toBe(0);
-    expect(calls.sql.optimize).toBe(0);
-  });
-
-  it('applies a single new migration inside a transaction and records it', async () => {
-    // Re-mock with one file and module loader
-    const fsMock = {
-      existsSync: () => true,
-      mkdirSync: () => {},
-      readdirSync: () => ['1.init.js'],
-      readFileSync: () => Buffer.from('dummy'),
-    };
-    const cryptoMock = { createHash: () => ({ update: () => ({ digest: () => 'abc' }) }) };
-    const loggerMock = {
-      info: (...a) => calls.logs.info.push(a),
-      warn: (...a) => calls.logs.warn.push(a),
-      error: (...a) => calls.logs.error.push(a),
-    };
-
-    const sqlMock = {
-      getConnection: () => {
-        calls.sql.getConnection += 1;
-        return {};
-      },
-      tableExists: () => false, // schema_migrations not present yet
-      query: () => [],
-      execute: (sql, params) => {
-        calls.sql.execute.push({ sql, params });
-        return { changes: 1 };
-      },
-      withTransaction: (cb) => {
-        calls.sql.withTransaction.push(true);
-        const db = {
-          exec: () => {},
-          prepare: (s) => ({ run: (...args) => calls.sql.execute.push({ sql: s, params: args }) }),
-        };
-        return cb(db);
-      },
-      optimize: () => {
-        calls.sql.optimize += 1;
-      },
-    };
-
-    // The migration module: exports up(db)
-    const migrationModule = {
-      up: (db) => {
-        db.exec?.('CREATE TABLE schema_migrations(name TEXT)');
-      },
-    };
-
-    const path = await import('node:path');
-    const ROOT = path.resolve('.');
-
-    const sqlPath = path.join(ROOT, 'lib', 'services', 'storage', 'SqliteConnection.js');
-    const loggerPath = path.join(ROOT, 'lib', 'services', 'logger.js');
-    // Use global importer hook to bypass dynamic import
-    globalThis.__TEST_MIGRATE_IMPORT__ = async () => migrationModule;
-
-    vi.resetModules();
-    vi.doMock('fs', () => ({ default: fsMock, ...fsMock }));
-    vi.doMock('crypto', () => ({ default: cryptoMock, ...cryptoMock }));
-    vi.doMock(sqlPath, () => ({ default: sqlMock }));
-    vi.doMock(loggerPath, () => ({ default: loggerMock }));
-
-    const mod = await import('../../../lib/services/storage/migrations/migrate.js');
-    runMigrations = mod.runMigrations;
-
-    await runMigrations();
-
-    // Should have started a transaction and inserted into schema_migrations
-    expect(calls.sql.withTransaction.length).toBe(1);
-    const inserted = calls.sql.execute.find((e) => String(e.sql).includes('INSERT INTO schema_migrations'));
-    expect(!!inserted).toBe(true);
-    expect(calls.sql.optimize).toBe(1);
-  });
-
-  it('skips already executed migration with same checksum', async () => {
-    const fsMock = {
-      existsSync: () => true,
-      mkdirSync: () => {},
-      readdirSync: () => ['1.init.js'],
-      readFileSync: () => Buffer.from('dummy'),
-    };
-    const cryptoMock = { createHash: () => ({ update: () => ({ digest: () => 'same' }) }) };
-    const loggerMock = {
-      info: (...a) => calls.logs.info.push(a),
-      warn: (...a) => calls.logs.warn.push(a),
-      error: (...a) => calls.logs.error.push(a),
-    };
-
-    const sqlMock = {
-      getConnection: () => {
-        calls.sql.getConnection += 1;
-        return {};
-      },
-      tableExists: () => true,
-      query: () => [{ name: '1.init.js', checksum: 'same' }],
-      execute: (sql, params) => {
-        calls.sql.execute.push({ sql, params });
-        return { changes: 1 };
-      },
-      withTransaction: (cb) => {
-        calls.sql.withTransaction.push(true);
-        const db = { prepare: (s) => ({ run: (...args) => calls.sql.execute.push({ sql: s, params: args }) }) };
-        return cb(db);
-      },
-      optimize: () => {
-        calls.sql.optimize += 1;
-      },
-    };
-
-    const path = await import('node:path');
-    const ROOT = path.resolve('.');
-    const sqlPath = path.join(ROOT, 'lib', 'services', 'storage', 'SqliteConnection.js');
-    const loggerPath = path.join(ROOT, 'lib', 'services', 'logger.js');
-
-    globalThis.__TEST_MIGRATE_IMPORT__ = async () => ({ up: () => {} });
-
-    vi.resetModules();
-    vi.doMock('fs', () => ({ default: fsMock, ...fsMock }));
-    vi.doMock('crypto', () => ({ default: cryptoMock, ...cryptoMock }));
-    vi.doMock(sqlPath, () => ({ default: sqlMock }));
-    vi.doMock(loggerPath, () => ({ default: loggerMock }));
-
-    const mod = await import('../../../lib/services/storage/migrations/migrate.js');
-    runMigrations = mod.runMigrations;
-
-    await runMigrations();
-
-    // Should not run transaction because it's skipped
-    expect(calls.sql.withTransaction.length).toBe(0);
-    expect(calls.sql.optimize).toBe(1);
-  });
-
-  it('throws when a migration throws, without applying insert', async () => {
-    const fsMock = {
-      existsSync: () => true,
-      mkdirSync: () => {},
-      readdirSync: () => ['1.bad.js'],
-      readFileSync: () => Buffer.from('dummy'),
-    };
-    const cryptoMock = { createHash: () => ({ update: () => ({ digest: () => 'bad' }) }) };
-    const loggerMock = {
-      info: (...a) => calls.logs.info.push(a),
-      warn: (...a) => calls.logs.warn.push(a),
-      error: (...a) => calls.logs.error.push(a),
-    };
-
-    const sqlMock = {
-      getConnection: () => {
-        calls.sql.getConnection += 1;
-        return {};
-      },
-      tableExists: () => false,
-      query: () => [],
-      execute: (sql, params) => {
-        calls.sql.execute.push({ sql, params });
-        return { changes: 1 };
-      },
-      withTransaction: (cb) => {
-        calls.sql.withTransaction.push(true);
-        const db = {
-          exec: () => {},
-          prepare: (s) => ({ run: (...args) => calls.sql.execute.push({ sql: s, params: args }) }),
-        };
-        return cb(db);
-      },
-      optimize: () => {
-        calls.sql.optimize += 1;
-      },
-    };
-
-    const path = await import('node:path');
-    const ROOT = path.resolve('.');
-
-    globalThis.__TEST_MIGRATE_IMPORT__ = async () => ({
-      up: () => {
-        throw new Error('boom');
-      },
-    });
-    const sqlPath = path.join(ROOT, 'lib', 'services', 'storage', 'SqliteConnection.js');
-    const loggerPath = path.join(ROOT, 'lib', 'services', 'logger.js');
-
-    vi.resetModules();
-    vi.doMock('fs', () => ({ default: fsMock, ...fsMock }));
-    vi.doMock('crypto', () => ({ default: cryptoMock, ...cryptoMock }));
-    vi.doMock(sqlPath, () => ({ default: sqlMock }));
-    vi.doMock(loggerPath, () => ({ default: loggerMock }));
-
-    const mod = await import('../../../lib/services/storage/migrations/migrate.js');
-    runMigrations = mod.runMigrations;
-
-    // Rejecting is what stops startup. Setting process.exitCode used to be the only signal, but
-    // the caller goes on to boot the API and the schedulers, so the exit code never took effect
-    // and Fredy served traffic against a half-migrated schema.
-    await expect(runMigrations()).rejects.toThrow(/Migration failed and was rolled back: 1\.bad\.js/);
-
-    // The original failure has to survive, otherwise the log says what broke but not why.
-    await expect(runMigrations()).rejects.toMatchObject({ cause: expect.objectContaining({ message: 'boom' }) });
-
-    // No insert into schema_migrations should be recorded since transaction failed
-    const inserted = calls.sql.execute.find((e) => String(e.sql).includes('INSERT INTO schema_migrations'));
-    expect(inserted).toBe(undefined);
-
-    // And it must not quietly mark the process as failed instead of surfacing the error.
-    expect(process.exitCode).toBe(prevExitCode);
+    expect(await db.tableExists('listings')).toBe(true);
   });
 });

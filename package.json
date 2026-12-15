@@ -91,6 +91,7 @@
     "nodemailer": "^10.6.7",
     "p-throttle": "^8.1.1",
     "package-up": "^5.0.0",
+    "pg": "^8.23.1",
     "puppeteer-core": "^26.2.0",
     "query-string": "10.0.1",
     "react": "19.3.1",

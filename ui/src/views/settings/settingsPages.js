@@ -17,7 +17,8 @@
  * @property {string} path Route of the page.
  * @property {string} labelKey Translation key of its name.
  * @property {string} icon Name of its icon in the phone's list, see `SettingsIndex`.
- * @property {boolean} [demoHidden] Left out for demo visitors, see {@link userSettingsPagesFor}.
+ * @property {boolean} [demoHidden] Left out in demo mode, see {@link userSettingsPagesFor} and
+ *   {@link adminSettingsPagesFor}.
  */
 
 /**
@@ -58,5 +59,17 @@ export const ADMIN_SETTINGS_PAGES = Object.freeze([
   { path: '/admin/connectivity', labelKey: 'admin.tabConnectivity', icon: 'connectivity' },
   { path: '/admin/users', labelKey: 'admin.tabUsers', icon: 'users' },
   { path: '/admin/backup', labelKey: 'admin.tabBackup', icon: 'backup' },
+  { path: '/admin/database', labelKey: 'admin.tabDatabase', icon: 'database', demoHidden: true },
   { path: '/admin/debug', labelKey: 'admin.tabDebug', icon: 'debug' },
 ]);
+
+/**
+ * The administration pages of this instance. In demo mode the database cannot be changed, so its
+ * page is left out.
+ *
+ * @param {{demoMode: boolean}} instance
+ * @returns {ReadonlyArray<Readonly<SettingsPage>>}
+ */
+export function adminSettingsPagesFor({ demoMode }) {
+  return demoMode ? ADMIN_SETTINGS_PAGES.filter((page) => !page.demoHidden) : ADMIN_SETTINGS_PAGES;
+}

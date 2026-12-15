@@ -48,4 +48,50 @@ describe('the shared job event stream', () => {
     expect(second.addEventListener).toHaveBeenCalledTimes(1);
     stopAgain();
   });
+
+  // The browser reconnects by itself after a network error, but gives up for good when a reconnect
+  // is answered with anything but a stream: a proxy's 502 or Fredy's 503 page while it restarts.
+  it('opens the stream again, with every listener, once the browser gave up on it', () => {
+    vi.useFakeTimers();
+    try {
+      const first = fakeSource();
+      const second = fakeSource();
+      const open = vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(second);
+      const onStatus = () => {};
+      const stop = subscribeJobEvents('jobStatus', onStatus, open);
+
+      first.readyState = 0;
+      first.onerror();
+      vi.advanceTimersByTime(60_000);
+      expect(open).toHaveBeenCalledTimes(1);
+
+      first.readyState = 2;
+      first.onerror();
+      vi.advanceTimersByTime(60_000);
+      expect(open).toHaveBeenCalledTimes(2);
+      expect(second.addEventListener).toHaveBeenCalledWith('jobStatus', onStatus);
+
+      stop();
+      expect(second.close).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not open it again when the last listener left meanwhile', () => {
+    vi.useFakeTimers();
+    try {
+      const first = fakeSource();
+      const open = vi.fn(() => first);
+      const stop = subscribeJobEvents('jobStatus', () => {}, open);
+
+      first.readyState = 2;
+      first.onerror();
+      stop();
+      vi.advanceTimersByTime(60_000);
+      expect(open).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

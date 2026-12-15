@@ -87,6 +87,7 @@ describe('services/jobs/jobExecutionService', () => {
         return true;
       },
       markFinished: (id) => calls.markFinished.push(id),
+      runningJobNames: () => [],
     }));
 
     const mod = await import(svcPath);
@@ -125,6 +126,8 @@ describe('services/jobs/jobExecutionService', () => {
     await initService();
 
     bus.emit('jobs:status', { jobId: 'j1', running: true });
+    // The listener reads the job and the users from the database, which answers asynchronously.
+    await new Promise((resolve) => setImmediate(resolve));
 
     expect(calls.sent.length, 'sendToUsers should be called once').toBe(1);
     const [recipients, event, data] = calls.sent[0];
@@ -159,6 +162,25 @@ describe('services/jobs/jobExecutionService', () => {
     bus.emit('jobs:runAll', { userId: 'admin' });
     await new Promise((r) => setTimeout(r, 0));
     expect(new Set(calls.markRunning)).toEqual(new Set(['j1', 'j2']));
+  });
+
+  it('starts no job while the database is being migrated, and starts them again afterwards', async () => {
+    const job = { id: 'j1', enabled: true, userId: 'u1', provider: [] };
+    state.jobsList = [job];
+    state.jobsById = { j1: job };
+    state.users = [{ id: 'admin', isAdmin: true }];
+    await initService();
+    const maintenance = await import('../../../lib/services/storage/migration/maintenance.js');
+    await maintenance.enterMaintenance();
+
+    bus.emit('jobs:runOne', { jobId: 'j1' });
+    bus.emit('jobs:runAll', { userId: 'admin' });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(calls.markRunning).toEqual([]);
+
+    maintenance.leaveMaintenance();
+    bus.emit('jobs:runOne', { jobId: 'j1' });
+    await vi.waitFor(() => expect(calls.markRunning).toEqual(['j1']));
   });
 
   it('persists last_run_at when a job is executed', async () => {

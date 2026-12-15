@@ -3,11 +3,8 @@
  * Licensed under Apache-2.0 with Commons Clause and Attribution/Naming Clause
  */
 
-import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
-import Database from 'better-sqlite3';
-import fs from 'fs';
+import { vi, describe, it, expect, beforeEach } from 'vitest';
 import path from 'path';
-import { pathToFileURL } from 'url';
 
 /*
  * A listing the user adds by URL goes through `ingest()`, the tail of a job run. Against a real
@@ -17,7 +14,6 @@ import { pathToFileURL } from 'url';
  */
 
 const root = path.resolve('.');
-const MIGRATIONS_DIR = path.join(root, 'lib/services/storage/migrations/sql');
 const JOB = {
   id: 'job-1',
   userId: 'user-1',
@@ -33,34 +29,8 @@ let Fredy;
 let NoNewListingsWarning;
 let similarity;
 
-/** @returns {Promise<import('better-sqlite3').Database>} The production schema, in memory. */
-async function migratedDatabase() {
-  const database = new Database(':memory:');
-  const files = fs
-    .readdirSync(MIGRATIONS_DIR)
-    .filter((file) => file.endsWith('.js'))
-    .map((file) => ({ file, id: Number(file.split('.')[0]) }))
-    .sort((a, b) => (a.id === b.id ? a.file.localeCompare(b.file) : a.id - b.id));
-  for (const { file } of files) {
-    const migration = await import(pathToFileURL(path.join(MIGRATIONS_DIR, file)).href);
-    await (migration.up ?? migration.default)(database);
-  }
-  // The job and its user are not what is under test.
-  database.pragma('foreign_keys = OFF');
-  return database;
-}
-
 beforeEach(async () => {
-  db = await migratedDatabase();
   vi.resetModules();
-  vi.doMock(root + '/lib/services/storage/SqliteConnection.js', () => ({
-    default: {
-      getConnection: () => db,
-      query: (sql, params = {}) => db.prepare(sql).all(params),
-      execute: (sql, params = {}) => db.prepare(sql).run(params),
-      withTransaction: (callback) => db.transaction(() => callback(db))(),
-    },
-  }));
   vi.doMock(root + '/lib/services/storage/settingsStorage.js', async (importOriginal) => ({
     ...(await importOriginal()),
     getSettings: async () => ({ priceChangeThresholdPercent: 0 }),
@@ -71,13 +41,16 @@ beforeEach(async () => {
   vi.doMock(root + '/lib/services/similarity-check/similarityCache.js', () => ({ removeEntry: vi.fn() }));
   vi.doMock(root + '/lib/services/listings/previewCaptureQueue.js', () => ({ enqueuePreviewCapture: vi.fn() }));
 
+  // The job and its user are not what is under test, but the schema wants them to exist.
+  db = await (await import(root + '/test/helpers/testDb.js')).createTestDb();
+  await db.execute(`INSERT INTO users (id, username, password) VALUES ('user-1', 'user-1', 'x')`);
+  await db.execute(`INSERT INTO jobs (id, user_id, name) VALUES ('job-1', 'user-1', 'Job')`);
+
   notify = await import(root + '/lib/notification/notify.js');
   Fredy = (await import(root + '/lib/FredyPipelineExecutioner.js')).default;
   ({ NoNewListingsWarning } = await import(root + '/lib/errors.js'));
   similarity = { checkAndAddEntry: vi.fn(() => true) };
 });
-
-afterEach(() => db.close());
 
 const advert = (hash, price, overrides = {}) => ({
   id: hash,
@@ -94,30 +67,30 @@ const advert = (hash, price, overrides = {}) => ({
 });
 const pipeline = () =>
   new Fredy({ priceTracking: { selector: '.price' } }, JOB, 'kleinanzeigen', similarity, undefined);
-const rows = () => db.prepare(`SELECT hash, price, added_manually, manually_deleted, job_id FROM listings`).all();
+const rows = async () => await db.query(`SELECT hash, price, added_manually, manually_deleted, job_id FROM listings`);
 
 describe('the currency of a stored listing', () => {
   const ingestAs = (providerId, link) =>
     new Fredy({}, JOB, providerId, similarity, undefined).ingest([advert('hash-1', 1440, { link })]);
-  const storedCurrency = () => db.prepare(`SELECT currency FROM listings`).get().currency;
+  const storedCurrency = async () => (await db.get(`SELECT currency FROM listings`)).currency;
 
   it('comes from the provider that found it', async () => {
     const [stored] = await ingestAs('flatfox', 'https://flatfox.ch/en/flat/1/');
 
     expect(stored.currency).toBe('CHF');
-    expect(storedCurrency()).toBe('CHF');
+    expect(await storedCurrency()).toBe('CHF');
   });
 
   it('follows the site, for a provider that prices differently per country', async () => {
     await ingestAs('betterhomes', 'https://www.betterhomes.ch/de/immobilie-suchen/detail/objectId/1');
 
-    expect(storedCurrency()).toBe('CHF');
+    expect(await storedCurrency()).toBe('CHF');
   });
 
   it('is the euro for everyone else', async () => {
     await ingestAs('kleinanzeigen', LINK);
 
-    expect(storedCurrency()).toBe('EUR');
+    expect(await storedCurrency()).toBe('EUR');
   });
 });
 
@@ -125,8 +98,10 @@ describe('ingest', () => {
   it('stores the listing under the job, marked, unfiltered and unannounced', async () => {
     const [stored] = await pipeline().ingest([advert('hash-800', 800, { addedManually: true })]);
 
-    expect(rows()).toEqual([{ hash: 'hash-800', price: 800, added_manually: 1, manually_deleted: 0, job_id: 'job-1' }]);
-    expect(db.prepare(`SELECT id FROM listings`).get().id).toBe(stored.id);
+    expect(await rows()).toEqual([
+      { hash: 'hash-800', price: 800, added_manually: 1, manually_deleted: 0, job_id: 'job-1' },
+    ]);
+    expect((await db.get(`SELECT id FROM listings`)).id).toBe(stored.id);
     expect(notify.send).not.toHaveBeenCalled();
   });
 
@@ -136,13 +111,13 @@ describe('ingest', () => {
     expect(similarity.checkAndAddEntry).toHaveBeenCalledWith(
       expect.objectContaining({ jobId: 'job-1', provider: 'kleinanzeigen', title: 'Flat', price: 800 }),
     );
-    expect(rows()[0].manually_deleted).toBe(0);
+    expect((await rows())[0].manually_deleted).toBe(0);
   });
 
   it('is not found again by the next run under the same hash', async () => {
     await pipeline().ingest([advert('hash-800', 800, { addedManually: true })]);
 
-    expect(() => pipeline()._findNew([advert('hash-800', 800)])).toThrow(NoNewListingsWarning);
+    await expect(pipeline()._findNew([advert('hash-800', 800)])).rejects.toThrow(NoNewListingsWarning);
   });
 
   it('is recognised by its link when the next run sees it at another price, and keeps its mark', async () => {
@@ -151,6 +126,8 @@ describe('ingest', () => {
     await expect(pipeline()._splitOffPriceChanges([advert('hash-750', 750)])).rejects.toBeInstanceOf(
       NoNewListingsWarning,
     );
-    expect(rows()).toEqual([{ hash: 'hash-750', price: 750, added_manually: 1, manually_deleted: 0, job_id: 'job-1' }]);
+    expect(await rows()).toEqual([
+      { hash: 'hash-750', price: 750, added_manually: 1, manually_deleted: 0, job_id: 'job-1' },
+    ]);
   });
 });

@@ -5,38 +5,16 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import path from 'node:path';
-import Database from 'better-sqlite3';
 
 /**
- * Wire up an in-memory better-sqlite3 instance plus a stubbed settings module so the
- * storage module under test can exercise real SQL while the rest of the dependency
- * graph stays inert.
+ * Wire up a migrated test database plus a stubbed settings module so the storage module under
+ * test can exercise real SQL while the rest of the dependency graph stays inert.
  */
 async function bootstrap() {
-  const db = new Database(':memory:');
-  db.exec(`
-    CREATE TABLE debug_logs (
-      id        INTEGER PRIMARY KEY AUTOINCREMENT,
-      ts        INTEGER NOT NULL,
-      level     TEXT    NOT NULL,
-      message   TEXT    NOT NULL,
-      byte_size INTEGER NOT NULL
-    );
-  `);
-
   const settings = { debug_logging_enabled: false, debug_logging_ever_enabled: false };
 
   const ROOT = path.resolve('.');
-  const sqlitePath = path.join(ROOT, 'lib', 'services', 'storage', 'SqliteConnection.js');
   const settingsPath = path.join(ROOT, 'lib', 'services', 'storage', 'settingsStorage.js');
-
-  const sqliteMock = {
-    default: {
-      getConnection: () => db,
-      execute: (sql, params = {}) => db.prepare(sql).run(params),
-      query: (sql, params = {}) => db.prepare(sql).all(params),
-    },
-  };
 
   const settingsMock = {
     getSettings: async () => ({ ...settings }),
@@ -49,8 +27,8 @@ async function bootstrap() {
   };
 
   vi.resetModules();
-  vi.doMock(sqlitePath, () => sqliteMock);
   vi.doMock(settingsPath, () => settingsMock);
+  const db = await (await import(path.join(ROOT, 'test', 'helpers', 'testDb.js'))).createTestDb();
 
   const storage = await import(path.join(ROOT, 'lib', 'services', 'debug', 'debugLogStorage.js'));
   storage._resetForTests();
@@ -59,17 +37,14 @@ async function bootstrap() {
 
 describe('services/debug/debugLogStorage.js', () => {
   let ctx;
+  /** Hand a line to the sink the way the logger does, then wait until it is stored. */
+  const append = async (entry) => {
+    ctx.storage.appendLogEntry(entry);
+    await ctx.storage.whenDebugLogWritten();
+  };
 
   beforeEach(async () => {
     ctx = await bootstrap();
-  });
-
-  afterEach(() => {
-    try {
-      ctx.db.close();
-    } catch {
-      // ignore
-    }
   });
 
   it('isEnabled is false before enableDebugLogging is called', async () => {
@@ -91,14 +66,14 @@ describe('services/debug/debugLogStorage.js', () => {
   });
 
   it('appendLogEntry writes only while enabled', async () => {
-    ctx.storage.appendLogEntry({ ts: 1, level: 'info', message: 'before-enable' });
-    expect(ctx.db.prepare('SELECT COUNT(*) AS c FROM debug_logs').get().c).toBe(0);
+    await append({ ts: 1, level: 'info', message: 'before-enable' });
+    expect((await ctx.db.get('SELECT COUNT(*) AS c FROM debug_logs')).c).toBe(0);
 
     await ctx.storage.enableDebugLogging();
-    ctx.storage.appendLogEntry({ ts: 2, level: 'warn', message: 'after-enable' });
-    expect(ctx.db.prepare('SELECT COUNT(*) AS c FROM debug_logs').get().c).toBe(1);
+    await append({ ts: 2, level: 'warn', message: 'after-enable' });
+    expect((await ctx.db.get('SELECT COUNT(*) AS c FROM debug_logs')).c).toBe(1);
 
-    const row = ctx.db.prepare('SELECT level, message, byte_size FROM debug_logs').get();
+    const row = await ctx.db.get('SELECT level, message, byte_size FROM debug_logs');
     expect(row.level).toBe('warn');
     expect(row.message).toBe('after-enable');
     expect(row.byte_size).toBe(Buffer.byteLength('after-enable', 'utf-8'));
@@ -106,42 +81,42 @@ describe('services/debug/debugLogStorage.js', () => {
 
   it('disableDebugLogging stops writes but keeps existing rows', async () => {
     await ctx.storage.enableDebugLogging();
-    ctx.storage.appendLogEntry({ ts: 1, level: 'info', message: 'keep-me' });
+    await append({ ts: 1, level: 'info', message: 'keep-me' });
     await ctx.storage.disableDebugLogging();
-    ctx.storage.appendLogEntry({ ts: 2, level: 'info', message: 'never-written' });
+    await append({ ts: 2, level: 'info', message: 'never-written' });
 
-    const rows = ctx.db.prepare('SELECT message FROM debug_logs ORDER BY id').all();
+    const rows = await ctx.db.query('SELECT message FROM debug_logs ORDER BY id');
     expect(rows).toHaveLength(1);
     expect(rows[0].message).toBe('keep-me');
   });
 
   it('enableDebugLogging clears previous logs only when asked', async () => {
     await ctx.storage.enableDebugLogging();
-    ctx.storage.appendLogEntry({ ts: 1, level: 'info', message: 'pre-existing' });
+    await append({ ts: 1, level: 'info', message: 'pre-existing' });
     await ctx.storage.disableDebugLogging();
 
     await ctx.storage.enableDebugLogging({ clearPrevious: false });
-    expect(ctx.db.prepare('SELECT COUNT(*) AS c FROM debug_logs').get().c).toBe(1);
+    expect((await ctx.db.get('SELECT COUNT(*) AS c FROM debug_logs')).c).toBe(1);
 
     await ctx.storage.disableDebugLogging();
     await ctx.storage.enableDebugLogging({ clearPrevious: true });
-    expect(ctx.db.prepare('SELECT COUNT(*) AS c FROM debug_logs').get().c).toBe(0);
+    expect((await ctx.db.get('SELECT COUNT(*) AS c FROM debug_logs')).c).toBe(0);
   });
 
   it('hasAnyLogs / wasEverEnabled report correctly', async () => {
-    expect(ctx.storage.hasAnyLogs()).toBe(false);
+    expect(await ctx.storage.hasAnyLogs()).toBe(false);
     expect(await ctx.storage.wasEverEnabled()).toBe(false);
 
     await ctx.storage.enableDebugLogging();
-    ctx.storage.appendLogEntry({ ts: 1, level: 'info', message: 'hi' });
-    expect(ctx.storage.hasAnyLogs()).toBe(true);
+    await append({ ts: 1, level: 'info', message: 'hi' });
+    expect(await ctx.storage.hasAnyLogs()).toBe(true);
     expect(await ctx.storage.wasEverEnabled()).toBe(true);
   });
 
   it('getCurrentSize reflects the on-disk byte total', async () => {
     await ctx.storage.enableDebugLogging();
-    ctx.storage.appendLogEntry({ ts: 1, level: 'info', message: 'hello' }); // 5 bytes
-    ctx.storage.appendLogEntry({ ts: 2, level: 'info', message: 'world!' }); // 6 bytes
+    await append({ ts: 1, level: 'info', message: 'hello' }); // 5 bytes
+    await append({ ts: 2, level: 'info', message: 'world!' }); // 6 bytes
     expect(await ctx.storage.getCurrentSize()).toBe(11);
   });
 
@@ -153,12 +128,12 @@ describe('services/debug/debugLogStorage.js', () => {
     // oldest row(s) until the live size falls back under the cap. With a single
     // oversized row, the only outcome is "table empty".
     const giantText = 'X'.repeat(cap + 1024);
-    ctx.storage.appendLogEntry({ ts: 10, level: 'info', message: giantText });
+    await append({ ts: 10, level: 'info', message: giantText });
 
     const remaining = await ctx.storage.getCurrentSize();
     expect(remaining).toBeLessThanOrEqual(cap);
     expect(remaining).toBe(0);
-    expect(ctx.db.prepare('SELECT COUNT(*) AS c FROM debug_logs').get().c).toBe(0);
+    expect((await ctx.db.get('SELECT COUNT(*) AS c FROM debug_logs')).c).toBe(0);
   });
 
   it('rolling buffer keeps newer rows when only the oldest need to go', async () => {
@@ -168,12 +143,12 @@ describe('services/debug/debugLogStorage.js', () => {
     // Push the size just over the cap with one big row, then a smaller "newer" row
     // that should survive the trim because it is not at the head of the queue.
     const bigText = 'A'.repeat(cap - 10); // ~5 MiB - 10 bytes
-    ctx.storage.appendLogEntry({ ts: 1, level: 'info', message: bigText });
+    await append({ ts: 1, level: 'info', message: bigText });
 
     // At this point we are just under the cap. Pushing one more row will tip us over.
-    ctx.storage.appendLogEntry({ ts: 2, level: 'warn', message: 'tip-over message which keeps us above cap' });
+    await append({ ts: 2, level: 'warn', message: 'tip-over message which keeps us above cap' });
 
-    const remainingRows = ctx.db.prepare('SELECT message FROM debug_logs ORDER BY id ASC').all();
+    const remainingRows = await ctx.db.query('SELECT message FROM debug_logs ORDER BY id ASC');
     // The oldest (big) row must be gone; the newer one survives.
     expect(remainingRows).toHaveLength(1);
     expect(remainingRows[0].message).toContain('tip-over');
@@ -181,14 +156,14 @@ describe('services/debug/debugLogStorage.js', () => {
     const remainingSize = await ctx.storage.getCurrentSize();
     expect(remainingSize).toBeLessThanOrEqual(cap);
     // And the cache must match what SQLite reports, verifies no drift after trim.
-    const dbSize = ctx.db.prepare('SELECT COALESCE(SUM(byte_size),0) AS s FROM debug_logs').get().s;
+    const dbSize = (await ctx.db.get('SELECT COALESCE(SUM(byte_size),0) AS s FROM debug_logs')).s;
     expect(remainingSize).toBe(dbSize);
   });
 
   it('cachedSize stays consistent across enable → append → disable → re-enable(clear) cycles', async () => {
     await ctx.storage.enableDebugLogging();
-    ctx.storage.appendLogEntry({ ts: 1, level: 'info', message: 'one' });
-    ctx.storage.appendLogEntry({ ts: 2, level: 'info', message: 'two' });
+    await append({ ts: 1, level: 'info', message: 'one' });
+    await append({ ts: 2, level: 'info', message: 'two' });
     const sizeAfterFirst = await ctx.storage.getCurrentSize();
 
     await ctx.storage.disableDebugLogging();
@@ -197,30 +172,30 @@ describe('services/debug/debugLogStorage.js', () => {
     await ctx.storage.enableDebugLogging({ clearPrevious: true });
     expect(await ctx.storage.getCurrentSize()).toBe(0);
 
-    ctx.storage.appendLogEntry({ ts: 3, level: 'info', message: 'fresh' });
-    const dbSize = ctx.db.prepare('SELECT COALESCE(SUM(byte_size),0) AS s FROM debug_logs').get().s;
+    await append({ ts: 3, level: 'info', message: 'fresh' });
+    const dbSize = (await ctx.db.get('SELECT COALESCE(SUM(byte_size),0) AS s FROM debug_logs')).s;
     expect(await ctx.storage.getCurrentSize()).toBe(dbSize);
   });
 
   it('clearAllDebugLogs empties the table and resets cached size', async () => {
     await ctx.storage.enableDebugLogging();
-    ctx.storage.appendLogEntry({ ts: 1, level: 'info', message: 'foo' });
-    ctx.storage.appendLogEntry({ ts: 2, level: 'info', message: 'bar' });
+    await append({ ts: 1, level: 'info', message: 'foo' });
+    await append({ ts: 2, level: 'info', message: 'bar' });
     expect(await ctx.storage.getCurrentSize()).toBeGreaterThan(0);
 
-    ctx.storage.clearAllDebugLogs();
+    await ctx.storage.clearAllDebugLogs();
 
-    expect(ctx.db.prepare('SELECT COUNT(*) AS c FROM debug_logs').get().c).toBe(0);
+    expect((await ctx.db.get('SELECT COUNT(*) AS c FROM debug_logs')).c).toBe(0);
     expect(await ctx.storage.getCurrentSize()).toBe(0);
   });
 
   it('getAllDebugLogs returns rows ordered chronologically', async () => {
     await ctx.storage.enableDebugLogging();
-    ctx.storage.appendLogEntry({ ts: 1, level: 'info', message: 'first' });
-    ctx.storage.appendLogEntry({ ts: 2, level: 'warn', message: 'second' });
-    ctx.storage.appendLogEntry({ ts: 3, level: 'error', message: 'third' });
+    await append({ ts: 1, level: 'info', message: 'first' });
+    await append({ ts: 2, level: 'warn', message: 'second' });
+    await append({ ts: 3, level: 'error', message: 'third' });
 
-    const rows = ctx.storage.getAllDebugLogs();
+    const rows = await ctx.storage.getAllDebugLogs();
     expect(rows.map((r) => r.message)).toEqual(['first', 'second', 'third']);
     expect(rows.map((r) => r.level)).toEqual(['info', 'warn', 'error']);
   });
@@ -252,7 +227,8 @@ describe('services/debug/debugLogStorage.js', () => {
     it('routes logger calls into debug_logs once enabled', async () => {
       await ctx.storage.enableDebugLogging();
       logger.info('captured-via-logger');
-      const rows = ctx.db.prepare('SELECT level, message FROM debug_logs').all();
+      await ctx.storage.whenDebugLogWritten();
+      const rows = await ctx.db.query('SELECT level, message FROM debug_logs');
       expect(rows).toHaveLength(1);
       expect(rows[0].level).toBe('info');
       expect(rows[0].message).toContain('captured-via-logger');
@@ -262,14 +238,16 @@ describe('services/debug/debugLogStorage.js', () => {
       await ctx.storage.enableDebugLogging();
       await ctx.storage.disableDebugLogging();
       logger.info('not-captured');
-      expect(ctx.db.prepare('SELECT COUNT(*) AS c FROM debug_logs').get().c).toBe(0);
+      await ctx.storage.whenDebugLogWritten();
+      expect((await ctx.db.get('SELECT COUNT(*) AS c FROM debug_logs')).c).toBe(0);
     });
 
     it('restores the sink on reloadEnabledFromSettings when persisted state is on', async () => {
       ctx.settings.debug_logging_enabled = true;
       await ctx.storage.reloadEnabledFromSettings();
       logger.warn('captured-after-restart');
-      const rows = ctx.db.prepare('SELECT level, message FROM debug_logs').all();
+      await ctx.storage.whenDebugLogWritten();
+      const rows = await ctx.db.query('SELECT level, message FROM debug_logs');
       expect(rows).toHaveLength(1);
       expect(rows[0].level).toBe('warn');
       expect(rows[0].message).toContain('captured-after-restart');

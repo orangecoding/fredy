@@ -7,9 +7,12 @@ import { vi, describe, it, expect, beforeEach } from 'vitest';
 
 // Capture the SQL and bound parameters so we can assert exactly which clauses the
 // affordability band adds, and that it does not disturb the existing ones.
-const calls = { query: [] };
+const calls = {
+  query: [],
+};
 
 const sqliteMock = {
+  get: async (sql, params) => (await sqliteMock.query(sql, params))?.[0],
   execute: () => ({ changes: 0 }),
   query: (sql, params) => {
     calls.query.push({ sql, params });
@@ -18,7 +21,7 @@ const sqliteMock = {
   },
 };
 
-vi.mock('../../lib/services/storage/SqliteConnection.js', () => ({ default: sqliteMock }));
+vi.mock('../../lib/services/storage/db.js', () => ({ default: sqliteMock }));
 vi.mock('../../lib/services/similarity-check/similarityCache.js', () => ({ removeEntry: vi.fn() }));
 
 /** The SELECT that fetches the page (as opposed to the COUNT). */
@@ -38,15 +41,15 @@ describe('queryListings affordabilityBand', () => {
     listingsStorage = await import('../../lib/services/storage/listingsStorage.js');
   });
 
-  it('holds only euro listings against the band', () => {
-    listingsStorage.queryListings({ userId: 'u1', affordabilityBand: buyOnly(30000, 412000) });
+  it('holds only euro listings against the band', async () => {
+    await listingsStorage.queryListings({ userId: 'u1', affordabilityBand: buyOnly(30000, 412000) });
     const { sql, params } = pageQuery();
     expect(sql).toContain('l.currency = @affordabilityCurrency');
     expect(params.affordabilityCurrency).toBe('EUR');
   });
 
-  it('adds no clause when no band is given', () => {
-    listingsStorage.queryListings({ userId: 'u1' });
+  it('adds no clause when no band is given', async () => {
+    await listingsStorage.queryListings({ userId: 'u1' });
 
     const { sql, params } = pageQuery();
     expect(sql).not.toContain('@affMin');
@@ -55,8 +58,8 @@ describe('queryListings affordabilityBand', () => {
     expect(params.affMax_buy).toBeUndefined();
   });
 
-  it('gates the buy window on the buy deal type', () => {
-    listingsStorage.queryListings({ userId: 'u1', affordabilityBand: buyOnly(30000, 412000) });
+  it('gates the buy window on the buy deal type', async () => {
+    await listingsStorage.queryListings({ userId: 'u1', affordabilityBand: buyOnly(30000, 412000) });
 
     const { sql, params } = pageQuery();
     expect(sql).toContain('j.deal_type = @affDealType_buy');
@@ -67,8 +70,8 @@ describe('queryListings affordabilityBand', () => {
     expect(sql).not.toContain('@affDealType_rent');
   });
 
-  it('gates the rent window on the rent deal type', () => {
-    listingsStorage.queryListings({ userId: 'u1', affordabilityBand: rentOnly(0, 1400) });
+  it('gates the rent window on the rent deal type', async () => {
+    await listingsStorage.queryListings({ userId: 'u1', affordabilityBand: rentOnly(0, 1400) });
 
     const { sql, params } = pageQuery();
     expect(sql).toContain('j.deal_type = @affDealType_rent');
@@ -77,8 +80,8 @@ describe('queryListings affordabilityBand', () => {
     expect(sql).not.toContain('@affDealType_buy');
   });
 
-  it('OR-combines the two windows so each deal type keeps its own bounds', () => {
-    listingsStorage.queryListings({
+  it('OR-combines the two windows so each deal type keeps its own bounds', async () => {
+    await listingsStorage.queryListings({
       userId: 'u1',
       affordabilityBand: { buy: { min: 30000, max: 412000 }, rent: { min: 0, max: 1400 } },
     });
@@ -89,8 +92,8 @@ describe('queryListings affordabilityBand', () => {
     expect(params).toMatchObject({ affMin_buy: 30000, affMax_buy: 412000, affMax_rent: 1400 });
   });
 
-  it('binds only the lower bound for an open-ended buy band', () => {
-    listingsStorage.queryListings({ userId: 'u1', affordabilityBand: buyOnly(460000, null) });
+  it('binds only the lower bound for an open-ended buy band', async () => {
+    await listingsStorage.queryListings({ userId: 'u1', affordabilityBand: buyOnly(460000, null) });
 
     const { sql, params } = pageQuery();
     expect(sql).toContain('l.price >= @affMin_buy');
@@ -98,14 +101,14 @@ describe('queryListings affordabilityBand', () => {
     expect(params.affMin_buy).toBe(460000);
   });
 
-  it('excludes listings without a price, which can never have a verdict', () => {
-    listingsStorage.queryListings({ userId: 'u1', affordabilityBand: buyOnly(30000, 412000) });
+  it('excludes listings without a price, which can never have a verdict', async () => {
+    await listingsStorage.queryListings({ userId: 'u1', affordabilityBand: buyOnly(30000, 412000) });
 
     expect(pageQuery().sql).toContain('l.price IS NOT NULL');
   });
 
-  it('composes with minPrice and maxPrice instead of overwriting them', () => {
-    listingsStorage.queryListings({
+  it('composes with minPrice and maxPrice instead of overwriting them', async () => {
+    await listingsStorage.queryListings({
       userId: 'u1',
       minPrice: 100000,
       maxPrice: 800000,
@@ -121,8 +124,8 @@ describe('queryListings affordabilityBand', () => {
     expect(sql).toContain('l.price <= @affMax_buy');
   });
 
-  it('composes with the job, status and activity filters', () => {
-    listingsStorage.queryListings({
+  it('composes with the job, status and activity filters', async () => {
+    await listingsStorage.queryListings({
       userId: 'u1',
       jobIdFilter: 'job-1',
       statusFilter: 'applied',
@@ -138,40 +141,40 @@ describe('queryListings affordabilityBand', () => {
     expect(params).toMatchObject({ jobId: 'job-1', statusValue: 'applied', affMin_buy: 30000 });
   });
 
-  it('keeps the user scoping clause in place', () => {
-    listingsStorage.queryListings({ userId: 'u1', affordabilityBand: buyOnly(30000, 412000) });
+  it('keeps the user scoping clause in place', async () => {
+    await listingsStorage.queryListings({ userId: 'u1', affordabilityBand: buyOnly(30000, 412000) });
 
     expect(pageQuery().sql).toContain('l.job_id IN');
     expect(pageQuery().sql).toContain('scoped_job.user_id = @userId');
     expect(pageQuery().sql).toContain('json_each(scoped_job.shared_with_user)');
   });
 
-  it('ignores non-numeric bounds rather than emitting a broken clause', () => {
-    listingsStorage.queryListings({ userId: 'u1', affordabilityBand: buyOnly('lots', undefined) });
+  it('ignores non-numeric bounds rather than emitting a broken clause', async () => {
+    await listingsStorage.queryListings({ userId: 'u1', affordabilityBand: buyOnly('lots', undefined) });
 
     const { sql } = pageQuery();
     expect(sql).not.toContain('@affMin_buy');
     expect(sql).not.toContain('@affMax_buy');
   });
 
-  it('applies the same band to the COUNT query, so pagination stays correct', () => {
-    listingsStorage.queryListings({ userId: 'u1', affordabilityBand: buyOnly(30000, 412000) });
+  it('applies the same band to the COUNT query, so pagination stays correct', async () => {
+    await listingsStorage.queryListings({ userId: 'u1', affordabilityBand: buyOnly(30000, 412000) });
 
     const countQuery = calls.query.find((call) => call.sql.includes('COUNT(1)'));
     expect(countQuery.sql).toContain('@affMin_buy');
     expect(countQuery.params.affMax_buy).toBe(412000);
   });
 
-  it('projects the job deal type onto each row for the verdict chips', () => {
-    listingsStorage.queryListings({ userId: 'u1' });
+  it('projects the job deal type onto each row for the verdict chips', async () => {
+    await listingsStorage.queryListings({ userId: 'u1' });
 
     expect(pageQuery().sql).toContain('j.deal_type');
   });
 
   // One group per country's finance rules: each group's windows only hold for its own providers,
   // the same choice the chip on each row makes.
-  it('limits each group of a grouped band to its providers', () => {
-    listingsStorage.queryListings({
+  it('limits each group of a grouped band to its providers', async () => {
+    await listingsStorage.queryListings({
       userId: 'u1',
       affordabilityBand: {
         groups: [
@@ -195,8 +198,8 @@ describe('queryListings affordabilityBand', () => {
     });
   });
 
-  it('drops a group for a country no provider serves, rather than matching everything', () => {
-    listingsStorage.queryListings({
+  it('drops a group for a country no provider serves, rather than matching everything', async () => {
+    await listingsStorage.queryListings({
       userId: 'u1',
       affordabilityBand: { groups: [{ providers: [], buy: { min: 30000, max: 450000 }, rent: null }] },
     });

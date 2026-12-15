@@ -48,7 +48,7 @@ describe('services/storage/backupRestoreService.js - precheck & filename', () =>
 
     // Mocks for dependencies
     const migratePath = path.join(ROOT, 'lib', 'services', 'storage', 'migrations', 'migrate.js');
-    const sqlitePath = path.join(ROOT, 'lib', 'services', 'storage', 'SqliteConnection.js');
+    const sqlitePath = path.join(ROOT, 'lib', 'services', 'storage', 'db.js');
     const loggerPath = path.join(ROOT, 'lib', 'services', 'logger.js');
     const utilsPath = path.join(ROOT, 'lib', 'utils.js');
 
@@ -59,7 +59,7 @@ describe('services/storage/backupRestoreService.js - precheck & filename', () =>
 
     const sqliteMock = {
       default: {
-        getConnection: () => ({ backup: async () => {} }),
+        raw: () => ({ backup: async () => {} }),
         close: () => {},
         tableExists: () => false,
         query: () => [],
