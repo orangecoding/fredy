@@ -1265,7 +1265,7 @@
   "tracking.paragraph1": "Açılır pencerelerden bıktınız mı? Evet, ben de. Ama bu önemli ve size söz veriyorum, sadece bir kez görünecek ;)",
   "tracking.paragraph2": "Fredy tamamen ücretsizdir (ve her zaman ücretsiz kalacaktır). İsterseniz GitHub üzerinden bağış yaparak beni destekleyebilirsiniz, ama bunu yapma zorunluluğunuz kesinlikle yoktur.",
   "tracking.paragraph3": "Ancak, bazı analitik veriler toplamama izin verirseniz büyük bir yardım olur. Bekleyin, \"hayır\"a tıklamadan önce açıklamama izin verin. Kabul ederseniz Fredy, her 6 saatte bir dahili takip projeme bir sinyal gönderecek. (Yakında açık kaynak olacak)",
-  "tracking.paragraph4": "Veriler şunları içerir: hangi bildirim adaptörlerinin ve sağlayıcıların kullanıldığı (yalnızca tür, örneğin \"slack\"; kanallarınız, adları veya kimlik bilgileri asla), işletim sistemi, mimari, Node sürümü ve dil. Bilgiler tamamen anonimdir ve hangi adaptörlerin/sağlayıcıların en sık kullanıldığını anlamama yardımcı olur.",
+  "tracking.paragraph4": "Veriler şunları içerir: hangi bildirim adaptörlerinin ve sağlayıcıların kullanıldığı (yalnızca tür, örneğin \"slack\"; kanallarınız, adları veya kimlik bilgileri asla), işletim sistemi, mimari, Node sürümü, dil ve Fredy'nin SQLite'ta mı yoksa PostgreSQL'de mi çalıştığı. Bilgiler tamamen anonimdir ve hangi adaptörlerin/sağlayıcıların en sık kullanıldığını anlamama yardımcı olur.",
   "tracking.thanks": "Teşekkürler🤘",
   "donate.button": "Fredy'yi Destekle",
   "donate.title": "Fredy komisyon almaz",

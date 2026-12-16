@@ -477,8 +477,9 @@ Fredy is completely free (and will always remain free). However, it would be a h
 allow me to collect some analytical data. Before you freak out, let me explain: if you agree, Fredy
 sends a ping every 6 hours to my internal tracking project (will be open sourced soon). The data
 includes which notification adapters and providers are in use (the type only, for example `slack`,
-never your channels, their names or their credentials), OS, architecture, Node version and language.
-It is entirely anonymous and helps me understand which adapters and providers matter most.
+never your channels, their names or their credentials), OS, architecture, Node version, language and
+whether Fredy runs on SQLite or PostgreSQL. It is entirely anonymous and helps me understand which
+adapters and providers matter most.
 
 Thanks!
 

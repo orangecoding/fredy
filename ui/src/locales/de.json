@@ -1305,7 +1305,7 @@
   "tracking.paragraph1": "Genug von Popups? Ich auch. Aber dieses hier ist wichtig, und es wird nur einmal erscheinen ;)",
   "tracking.paragraph2": "Fredy ist völlig kostenlos (und wird es immer bleiben). Wenn du möchtest, kannst du mich über GitHub unterstützen, aber das ist absolut keine Pflicht.",
   "tracking.paragraph3": "Es wäre jedoch eine große Hilfe, wenn du mir erlaubst, einige Analysedaten zu sammeln. Warte, bevor du auf 'Nein' klickst, lass mich erklären. Wenn du zustimmst, sendet Fredy alle 6 Stunden einen Ping an mein internes Tracking-Projekt. (Wird bald open-source)",
-  "tracking.paragraph4": "Die Daten umfassen: welche Benachrichtigungs-Adapter und Anbieter genutzt werden (nur der Typ, z. B. \"slack\", niemals deine Kanäle, deren Namen oder deren Zugangsdaten), Betriebssystem, Architektur, Node-Version und Sprache. Die Informationen sind vollständig anonym und helfen mir zu verstehen, welche Adapter/Anbieter am häufigsten genutzt werden.",
+  "tracking.paragraph4": "Die Daten umfassen: welche Benachrichtigungs-Adapter und Anbieter genutzt werden (nur der Typ, z. B. \"slack\", niemals deine Kanäle, deren Namen oder deren Zugangsdaten), Betriebssystem, Architektur, Node-Version, Sprache und ob Fredy auf SQLite oder PostgreSQL läuft. Die Informationen sind vollständig anonym und helfen mir zu verstehen, welche Adapter/Anbieter am häufigsten genutzt werden.",
   "tracking.thanks": "Danke🤘",
   "donate.button": "Fredy unterstützen",
   "donate.title": "Fredy nimmt keine Provision",

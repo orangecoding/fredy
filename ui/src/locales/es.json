@@ -1305,7 +1305,7 @@
   "tracking.paragraph1": "¿Harto de ventanitas? Yo también. Pero esta es importante, y prometo que solo aparece una vez ;)",
   "tracking.paragraph2": "Fredy es completamente gratis (y siempre lo será). Si te apetece, puedes apoyarme con una donación en mi GitHub, pero no hay ninguna obligación.",
   "tracking.paragraph3": "Lo que sí me ayudaría mucho es que me dejaras recoger algunos datos analíticos. Espera, antes de pulsar \"no\", déjame explicarlo. Si aceptas, Fredy enviará un aviso cada 6 horas a mi proyecto interno de seguimiento. (Pronto será de código abierto)",
-  "tracking.paragraph4": "Los datos incluyen: qué canales de aviso y qué portales se usan (solo el tipo, por ejemplo \"slack\", nunca tus canales, sus nombres ni sus credenciales), el sistema operativo, la arquitectura, la versión de Node y el idioma. La información es totalmente anónima y me ayuda a entender qué canales y portales se usan más.",
+  "tracking.paragraph4": "Los datos incluyen: qué canales de aviso y qué portales se usan (solo el tipo, por ejemplo \"slack\", nunca tus canales, sus nombres ni sus credenciales), el sistema operativo, la arquitectura, la versión de Node, el idioma y si Fredy funciona con SQLite o con PostgreSQL. La información es totalmente anónima y me ayuda a entender qué canales y portales se usan más.",
   "tracking.thanks": "Gracias🤘",
   "donate.button": "Apoyar a Fredy",
   "donate.title": "Fredy no cobra comisión",

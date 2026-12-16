@@ -59,6 +59,7 @@ describe('services/tracking - price observation', () => {
    * @param {Object} [options.kpi] What the storage reports for the job under test.
    * @param {Function} [options.respondWith] Produces the response for each request.
    * @param {Object[]} [options.jobs] What `getJobs()` returns, for the main-event path.
+   * @param {'sqlite' | 'postgres'} [options.dialect] The database the instance runs on.
    * @returns {Promise<Object>} The Tracker module.
    */
   async function loadTracker({
@@ -66,6 +67,7 @@ describe('services/tracking - price observation', () => {
     kpi = kpisFor(),
     respondWith = ACCEPTED,
     jobs = [jobWith()],
+    dialect = 'sqlite',
   } = {}) {
     kpiMock = vi.fn(() => kpi);
     fetchMock = vi.fn(async () => respondWith());
@@ -82,6 +84,8 @@ describe('services/tracking - price observation', () => {
       getSettings: async () => ({ analyticsEnabled, demoMode: false }),
     }));
     vi.doMock(root + '/lib/services/tracking/uniqueId.js', () => ({ getUniqueId: () => DEVICE_ID }));
+    const db = await vi.importActual(root + '/lib/services/storage/db.js');
+    vi.doMock(root + '/lib/services/storage/db.js', () => ({ ...db, default: { dialect } }));
     vi.doMock(root + '/lib/services/logger.js', () => ({
       default: { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
     }));
@@ -206,6 +210,17 @@ describe('services/tracking - price observation', () => {
   it('leaves the total price out rather than sending a bogus 0', async () => {
     const body = await reportOne(jobWith(), { kpi: kpisFor({ total: 0 }) });
     expect(body).not.toHaveProperty('median_price_total');
+  });
+
+  describe('the main event', () => {
+    it.each(['sqlite', 'postgres'])('says which database the instance runs on (%s)', async (dialect) => {
+      const { trackMainEvent } = await loadTracker({ dialect });
+
+      await trackMainEvent();
+
+      const main = JSON.parse(fetchMock.mock.calls.find(([url]) => String(url).endsWith('/main'))[1].body);
+      expect(main.database).toBe(dialect);
+    });
   });
 
   describe('riding along with the main event', () => {
