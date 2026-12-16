@@ -1198,10 +1198,10 @@
   resolved "https://registry.yarnpkg.com/@simplewebauthn/browser/-/browser-14.2.0.tgz#a12bf3b8fe8c3ee0d8daa09cc3d70964d6b6dc4f"
   integrity sha512-NQlI3PqGBCJ6HN/VdEltGWr4fqPawbDftgULgMJKd9H84rcJ/I7u11zXjCz7hBHf3/RlhOhXIeuPJo7jbJhu7w==
 
-"@simplewebauthn/server@^14.2.0":
-  version "14.2.0"
-  resolved "https://registry.yarnpkg.com/@simplewebauthn/server/-/server-14.2.0.tgz#8d73fe93ea3a2604e9a0c4d1d5ce4dd01c6fb4c6"
-  integrity sha512-PxdSgEtVECr8UVuPMuH5h8dfbywrd8uw+daU/q8mx/Aoxr2dLmd/PIIuXmf9t4gKBKlDn6hX4DfsBTsVF03AjQ==
+"@simplewebauthn/server@^14.2.1":
+  version "14.2.1"
+  resolved "https://registry.yarnpkg.com/@simplewebauthn/server/-/server-14.2.1.tgz#0ff1bcdf0520300dfaaf2dc1dcfcbdb2318674bf"
+  integrity sha512-SXV9oOVsVoS22waxI5QvOVjUSZ+n7BTIbbMkl2MoAJ2D+EoCLaTUOVm454wVScLDmu//H3SpNfvDWrwZfsM2eA==
   dependencies:
     "@hexagon/base64" "^1.1.27"
     "@levischuck/tiny-cbor" "^0.2.2"
@@ -1957,10 +1957,10 @@ classnames@^2.2.6:
   resolved "https://registry.yarnpkg.com/classnames/-/classnames-2.5.1.tgz#ba774c614be0f016da105c858e7159eae8e7687b"
   integrity sha512-saHYOzhIQs6wy2sVxTM6bUDsQO4F50V9RQ22qBpEdCW+I+/Wmke2HOl6lS6dTpdxVhb88/I6+Hs+438c3lfUow==
 
-clearcote@^0.73.2:
-  version "0.73.2"
-  resolved "https://registry.yarnpkg.com/clearcote/-/clearcote-0.73.2.tgz#f79858748e2675aa07a31eaf633c24f5630f9bf8"
-  integrity sha512-mw4cngI76NsgKUP1YefelaxH0GgCS3TqrpzZU45FzYj7sL0aNAtnio+P/1QStI9QqUmc6eWv+T53uM24/dhh2w==
+clearcote@^0.74.0:
+  version "0.74.0"
+  resolved "https://registry.yarnpkg.com/clearcote/-/clearcote-0.74.0.tgz#b51ed696d288fa48e6e11ca10d52a5b0d97386ad"
+  integrity sha512-ZCrMyLIbajZRh06Xo0qGJpjDrEu2ec6z3S2LalWx/YVENwfKabr/3aPSVmNG0Ze0dLrlalnk2IEsutqnLmhXaQ==
   dependencies:
     maxmind "^4.3.0"
     playwright-core "^1.49.0"
@@ -2585,10 +2585,10 @@ fastify-plugin@^6.0.0:
   resolved "https://registry.yarnpkg.com/fastify-plugin/-/fastify-plugin-6.0.0.tgz#7cd659c6aad5f3bf07b4c59205412351a47d39c8"
   integrity sha512-fZOty7z3O7vOliF6d8bHE3wiEh1KcNnKEQensSgTk9C1DvN6nRLS++XVd86v33Hw/8u9Un8A1zDrQ8ujcQDHEg==
 
-fastify@^5.12.9:
-  version "5.12.9"
-  resolved "https://registry.yarnpkg.com/fastify/-/fastify-5.12.9.tgz#e7e05573b3a2ada421b77de7b11f9566ef2af854"
-  integrity sha512-xyRcl5HTE58OhsiIVJv6spliW8tS8dRkBTrty6C39fFzFE2yx3hh1GFlEajmBTMzI9GPaPRw5M2p6iKy4c9PZg==
+fastify@^5.12.10:
+  version "5.12.10"
+  resolved "https://registry.yarnpkg.com/fastify/-/fastify-5.12.10.tgz#c4b60fa42f810ee21d4252468e368ee3e810b3fb"
+  integrity sha512-ieKIElsU4FcDj/7IQ9y3WivB9MKY7z5c7g3MkKysqb+kW2aG5cQ9SPTY8DD7sM8uqWq1/PidFT/6GczhUZaaMg==
   dependencies:
     "@fastify/ajv-compiler" "^4.0.5"
     "@fastify/error" "^4.0.0"

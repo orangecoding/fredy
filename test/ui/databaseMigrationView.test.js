@@ -9,6 +9,7 @@ import {
   defaultSslMode,
   formatBytes,
   isCancellable,
+  isNewer,
   isRunning,
   formFromUrl,
   isWorthFollowing,
@@ -160,6 +161,16 @@ describe('the database assistant', () => {
     expect(isWorthFollowing({ id: 'a', phase: 'failed' }, 'b')).toBe(false);
     expect(isWorthFollowing({ id: 'a', phase: 'done' }, null)).toBe(false);
     expect(isWorthFollowing(null, 'a')).toBe(false);
+  });
+
+  it('takes a state of the run only when it is newer than the one shown', () => {
+    const shown = { id: 'r1', phase: 'copying', seq: 5 };
+
+    expect(isNewer({ id: 'r1', phase: 'waiting-for-jobs', seq: 0 }, shown)).toBe(false);
+    expect(isNewer({ id: 'r1', phase: 'copying', seq: 5 }, shown)).toBe(true);
+    expect(isNewer({ id: 'r1', phase: 'done', seq: 9 }, shown)).toBe(true);
+    expect(isNewer({ id: 'r2', phase: 'waiting-for-jobs', seq: 0 }, shown)).toBe(true);
+    expect(isNewer(shown, null)).toBe(true);
   });
 
   it('gives a rough duration, never less than a few seconds', () => {

@@ -160,6 +160,19 @@ export function isRunning(run) {
 }
 
 /**
+ * Whether `next` is newer than the state of the run shown: another run, or a later state of the
+ * same one. The start's answer and a re-read come over other connections than the events and can
+ * arrive after newer ones; taken as they come, they put a finished run back to its start.
+ *
+ * @param {{id: string, seq?: number}} next
+ * @param {{id: string, seq?: number} | null} shown
+ * @returns {boolean}
+ */
+export function isNewer(next, shown) {
+  return shown == null || next.id !== shown.id || (next.seq ?? 0) >= (shown.seq ?? 0);
+}
+
+/**
  * Whether the page shows `run`: one in progress, or the end of the run it followed, which it missed
  * while its event stream was down.
  *

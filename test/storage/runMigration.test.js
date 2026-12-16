@@ -132,7 +132,7 @@ describe.skipIf(!process.env.TEST_PG_URL)('a database migration', () => {
     const rowsBefore = await allRows(db);
     fs.writeFileSync(fileOf('listings.db.bak-1797357587000'), 'old');
 
-    state.runner.startMigration({
+    const started = state.runner.startMigration({
       target: toPostgres(),
       deleteBakFiles: true,
       emptyMisfits: false,
@@ -160,6 +160,9 @@ describe.skipIf(!process.env.TEST_PG_URL)('a database migration', () => {
       expect.arrayContaining([fileOf('listings.db'), fileOf('listings.db.bak-1797357587000')]),
     );
     expect(state.events.map((event) => event.event)).toEqual(state.events.map(() => 'db-migration'));
+    // Numbered, so a page can tell the start's answer, which may come last, from a later state.
+    expect(started.seq).toBe(0);
+    expect(state.events.map((event) => event.data.seq)).toEqual(state.events.map((_, i) => i + 1));
     expect(state.events[0].ids).toEqual(['admin1']);
     expect([...new Set(state.events.map((event) => event.data.phase))]).toEqual([
       'waiting-for-jobs',

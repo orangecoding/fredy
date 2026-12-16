@@ -20,11 +20,14 @@ import CheckStep from './database/CheckStep.jsx';
 import OverviewStep from './database/OverviewStep.jsx';
 import CopyStep from './database/CopyStep.jsx';
 import ResultStep from './database/ResultStep.jsx';
-import { isRunning, isWorthFollowing, targetBody } from './database/migrationView.js';
+import { isNewer, isRunning, isWorthFollowing, targetBody } from './database/migrationView.js';
 
 import './DatabasePage.less';
 
 /** Problems of the identity check that PasskeyDialogs already words. */
+/** How often a page re-reads a run in progress, besides its events. */
+const RESYNC_MS = 2000;
+
 const IDENTITY_PROBLEMS = new Set([
   'cancelled',
   'wrong-password',
@@ -52,6 +55,7 @@ export default function DatabasePage() {
   const [cancelling, setCancelling] = React.useState(false);
   const [passkey, setPasskey] = React.useState({ has: false, passwordLocked: false });
   const runId = React.useRef(null);
+  const shownRun = React.useRef(null);
 
   const update = React.useCallback(
     (changes) => setAssistant((open) => (open == null ? open : { ...open, ...changes })),
@@ -71,6 +75,8 @@ export default function DatabasePage() {
   }, [t]);
 
   const follow = React.useCallback((next) => {
+    if (!isNewer(next, shownRun.current)) return;
+    shownRun.current = next;
     if (next.id !== runId.current) {
       runId.current = next.id;
       setProgress({});
@@ -93,6 +99,15 @@ export default function DatabasePage() {
 
   // Sent on every (re)connection of the stream: whatever happened while it was down is read again.
   React.useEffect(() => subscribeJobEvents('hello', sync), [sync]);
+
+  // A stream can look open and carry nothing, such as one a proxy kept from before Fredy restarted.
+  // While a run goes on, the page reads it again now and then, so it never stands still.
+  const running = isRunning(run);
+  React.useEffect(() => {
+    if (!running) return undefined;
+    const timer = setInterval(sync, RESYNC_MS);
+    return () => clearInterval(timer);
+  }, [running, sync]);
 
   React.useEffect(
     () =>
