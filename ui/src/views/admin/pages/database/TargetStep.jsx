@@ -8,9 +8,7 @@ import { Banner, Button, Input, Radio, RadioGroup } from '@douyinfe/semi-ui-19';
 
 import { SegmentPart } from '../../../../components/segment/SegmentPart';
 import { useTranslation } from '../../../../services/i18n/i18n.jsx';
-import { errorMessage } from '../../../../services/xhr.js';
-import { parseUrl } from '../../../../services/databaseClient.js';
-import { defaultSslMode, passwordFromUrl } from './migrationView.js';
+import { defaultSslMode, formFromUrl, urlFromForm } from './migrationView.js';
 
 /** The form as the assistant starts it. */
 export const EMPTY_FORM = Object.freeze({
@@ -25,43 +23,32 @@ export const EMPTY_FORM = Object.freeze({
 });
 
 /**
- * Step 1 to PostgreSQL: where the data goes. A pasted URL only fills the fields; the URL itself is
- * not kept, and its password never leaves the page except with the form.
+ * Step 1 to PostgreSQL: where the data goes. The URL and the fields follow each other, worked out
+ * on the page; only the fields are sent, and the URL itself is not kept.
  *
  * @param {{form: object, onChange: (form: object) => void, onCancel: () => void, onCheck: () => void}} props
  * @returns {React.ReactElement}
  */
 export default function TargetStep({ form, onChange, onCancel, onCheck }) {
   const t = useTranslation();
-  const [url, setUrl] = React.useState('');
-  const [urlError, setUrlError] = React.useState(null);
+  const [url, setUrl] = React.useState(() => urlFromForm(form));
+  const [urlInvalid, setUrlInvalid] = React.useState(false);
   const set = (field, value) => {
     const next = { ...form, [field]: value };
     // TLS follows the host until someone picks it.
     if (field === 'host' && !form.sslTouched) next.sslmode = defaultSslMode(value);
     if (field === 'sslmode') next.sslTouched = true;
     onChange(next);
+    setUrl(urlFromForm(next));
+    setUrlInvalid(false);
   };
 
-  const fillFromUrl = async () => {
-    setUrlError(null);
-    try {
-      const fields = await parseUrl(url);
-      onChange({
-        ...form,
-        host: fields.host ?? form.host,
-        port: String(fields.port ?? form.port),
-        name: fields.name ?? form.name,
-        user: fields.user ?? form.user,
-        password: passwordFromUrl(url),
-        sslmode: fields.sslmode ?? defaultSslMode(fields.host ?? form.host),
-        sslCa: fields.sslCa ?? '',
-        sslTouched: fields.sslmode != null,
-      });
-      setUrl('');
-    } catch (rejection) {
-      setUrlError(errorMessage(rejection, t('admin.database.urlInvalid')));
-    }
+  // Half a URL while it is typed is no URL yet: the fields wait for a whole one.
+  const typeUrl = (text) => {
+    setUrl(text);
+    setUrlInvalid(false);
+    const next = formFromUrl(text, form);
+    if (next != null) onChange(next);
   };
 
   const complete = [form.host, form.name, form.user, form.port].every((value) => String(value).trim() !== '');
@@ -76,20 +63,19 @@ export default function TargetStep({ form, onChange, onCancel, onCheck }) {
         <label htmlFor="database-url">
           {t('admin.database.pasteUrl')} <span className="databasePage__muted">{t('admin.database.optional')}</span>
         </label>
-        <div className="databasePage__actions">
-          <Input
-            id="database-url"
-            mode="password"
-            placeholder="postgres://user:password@host:5432/fredy"
-            value={url}
-            onChange={setUrl}
-          />
-          <Button disabled={url.trim() === ''} onClick={fillFromUrl}>
-            {t('admin.database.fillFields')}
-          </Button>
-        </div>
+        <Input
+          id="database-url"
+          mode="password"
+          autoComplete="off"
+          placeholder="postgres://user:password@host:5432/fredy"
+          value={url}
+          onChange={typeUrl}
+          onBlur={() => setUrlInvalid(url.trim() !== '' && formFromUrl(url, form) == null)}
+        />
         <span className="databasePage__hint">{t('admin.database.urlNotKept')}</span>
-        {urlError && <Banner type="danger" fullMode={false} closeIcon={null} description={urlError} />}
+        {urlInvalid && (
+          <Banner type="danger" fullMode={false} closeIcon={null} description={t('admin.database.urlInvalid')} />
+        )}
       </div>
 
       <div className="databasePage__grid">
@@ -128,7 +114,6 @@ export default function TargetStep({ form, onChange, onCancel, onCheck }) {
           value={form.password}
           onChange={(v) => set('password', v)}
         />
-        <span className="databasePage__hint">{t('admin.database.passwordStored')}</span>
       </div>
 
       <div className="databasePage__field">

@@ -149,15 +149,15 @@ guided tour starts: keep SQLite, or move to PostgreSQL. You can switch at any ti
 directions, under *Administration → Database*.
 
 **Switching.** The assistant there walks you through it: where the data should go, a check of that
-database (reachable, login accepted, version, empty, which rights the login has, values PostgreSQL
-would refuse), an overview of what gets copied, the copy itself, and the result. Fredy keeps running
+database (reachable, credentials accepted, version, empty, which rights the user has, values
+PostgreSQL would refuse), an overview of what gets copied, the copy itself, and the result. Fredy keeps running
 while it copies. Jobs pause, saving anything is refused until it is done, and nobody gets signed
 out. Fredy compares the row count of every table, switches over without a restart, and only then
 deletes the old data. If anything goes wrong before the switch, it simply stays where it was.
 
-Fredy uses the PostgreSQL login you give it as it is and creates no roles of its own. When the
-database does not exist yet, Fredy creates it, if the login is allowed to (`CREATEDB` or
-superuser). A superuser login works, the check just tells you so. If you create the database
+Fredy uses the PostgreSQL user you give it as it is and creates no roles of its own. When the
+database does not exist yet, Fredy creates it, if that user is allowed to (`CREATEDB` or
+superuser). A superuser works, the check just tells you so. If you create the database
 yourself, give it UTF-8 encoding and a language locale such as `en_US.UTF-8` (the official
 Docker image does both). With the plain `C` locale, the place filter tells `KÖLN` and `köln`
 apart.
@@ -189,8 +189,8 @@ before the first start:
 | `client`   | `sqlite`                                                                      | `sqlite` or `postgres`. Without a `database` block, Fredy runs on SQLite.                                       |
 | `host`     | (required)                                                                    | Host name, IP address, or the folder of a Unix socket.                                                          |
 | `port`     | `5432`                                                                        |                                                                                                                 |
-| `name`     | (required)                                                                    | The database. Fredy creates it when it is missing and the login may.                                            |
-| `user`     | (required)                                                                    | The login Fredy uses for everything.                                                                            |
+| `name`     | (required)                                                                    | The database. Fredy creates it when it is missing and the user may.                                             |
+| `user`     | (required)                                                                    | The PostgreSQL user Fredy uses for everything.                                                                  |
 | `password` | empty                                                                         |                                                                                                                 |
 | `sslmode`  | `disable` on `localhost`, `127.0.0.1`, `::1` or a socket, `require` elsewhere | `disable`, `require` (encrypted, certificate not checked) or `verify-full` (certificate and host name checked). |
 | `sslCa`    | none                                                                          | Path of the CA certificate, only together with `verify-full`.                                                   |

@@ -17,15 +17,6 @@ export async function getDatabase() {
 }
 
 /**
- * The fields of a PostgreSQL URL. The server sends no password back; see passwordFromUrl.
- *
- * @param {string} url
- */
-export async function parseUrl(url) {
-  return (await xhrPost(`${BASE}/parse-url`, { url })).json;
-}
-
-/**
  * @param {object} target - `{ client: 'sqlite' }`, or the PostgreSQL fields with the password.
  * @param {boolean} emptyMisfits - Store values PostgreSQL refuses as empty.
  * @returns {Promise<{items: Array<{id: string, status: string, params: object}>, canContinue: boolean,

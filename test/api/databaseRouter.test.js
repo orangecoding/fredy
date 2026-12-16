@@ -103,39 +103,10 @@ describe('who may use it', () => {
     for (const [method, url] of [
       ['GET', ''],
       ['POST', '/check'],
-      ['POST', '/parse-url'],
     ]) {
       const response = await call(app, method, url, {});
       expect({ url, status: response.statusCode }).toEqual({ url, status: 403 });
     }
-  });
-});
-
-describe('POST /parse-url', () => {
-  it('reads a password with every special character and does not send it back', async () => {
-    const { app } = await buildApp();
-
-    const response = await call(app, 'POST', '/parse-url', {
-      url: `postgres://u%40x:${encodeURIComponent(SECRET)}%40%3A%2F%23%25%27%22%20%C3%A4@h:5433/db?sslmode=require`,
-    });
-
-    expect(response.json()).toEqual({
-      host: 'h',
-      port: 5433,
-      name: 'db',
-      user: 'u@x',
-      sslmode: 'require',
-      passwordSet: true,
-    });
-  });
-
-  it('says what is wrong with a URL without repeating it', async () => {
-    const { app } = await buildApp();
-
-    const response = await call(app, 'POST', '/parse-url', { url: `mysql://u:${SECRET}@h/db` });
-
-    expect(response.statusCode).toBe(400);
-    expect(response.json().error).toMatch(/postgres:\/\//);
   });
 });
 

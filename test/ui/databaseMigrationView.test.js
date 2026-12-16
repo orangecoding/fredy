@@ -10,20 +10,94 @@ import {
   formatBytes,
   isCancellable,
   isRunning,
+  formFromUrl,
   isWorthFollowing,
-  passwordFromUrl,
   secondsFor,
   sqliteFiles,
   targetBody,
   targetLabel,
+  urlFromForm,
 } from '../../ui/src/views/admin/pages/database/migrationView.js';
 import { ADMIN_SETTINGS_PAGES, adminSettingsPagesFor } from '../../ui/src/views/settings/settingsPages.js';
 
 describe('the database assistant', () => {
-  it('takes the password from a pasted URL itself, decoded, since the server never echoes it', () => {
-    expect(passwordFromUrl('postgres://fredy:p%40ss%3Aword@db.lan:5432/fredy')).toBe('p@ss:word');
-    expect(passwordFromUrl('postgresql://fredy@db.lan/fredy')).toBe('');
-    expect(passwordFromUrl('not a url')).toBe('');
+  const FORM = {
+    host: 'db.lan',
+    port: '5432',
+    name: 'fredy',
+    user: 'fredy',
+    password: '',
+    sslmode: 'require',
+    sslCa: '',
+    sslTouched: false,
+  };
+  const fieldsOf = ({ host, port, name, user, password, sslmode, sslCa, sslTouched }) => ({
+    host,
+    port,
+    name,
+    user,
+    password,
+    sslmode,
+    sslCa,
+    sslTouched,
+  });
+
+  it('fills every field from a URL, decoded, and empties those the URL leaves out', () => {
+    expect(
+      formFromUrl(
+        'postgres://u%40x:p%40ss%3A%2F%23%25%27%22%20%C3%A4@db.example.org:5433/my%20db?sslmode=verify-full&sslrootcert=%2Fetc%2Fca.pem',
+        FORM,
+      ),
+    ).toEqual({
+      host: 'db.example.org',
+      port: '5433',
+      name: 'my db',
+      user: 'u@x',
+      password: 'p@ss:/#%\'" ä',
+      sslmode: 'verify-full',
+      sslCa: '/etc/ca.pem',
+      sslTouched: true,
+    });
+    expect(formFromUrl('postgresql://localhost/fredy', { ...FORM, password: 'old' })).toEqual({
+      ...FORM,
+      host: 'localhost',
+      user: '',
+      sslmode: 'disable',
+    });
+  });
+
+  it('keeps everything else of the form', () => {
+    expect(formFromUrl('postgres://db.lan/fredy', { ...FORM, other: 1 }).other).toBe(1);
+  });
+
+  it('reads nothing from what is no PostgreSQL URL (yet)', () => {
+    for (const text of ['postg', 'mysql://u@h/db', 'postgres://u:%zz@h/db', 'postgres://h/db?sslmode=prefer']) {
+      expect({ text, form: formFromUrl(text, FORM) }).toEqual({ text, form: null });
+    }
+  });
+
+  it('writes the URL from the fields, and reading it back gives the same fields', () => {
+    const forms = [
+      { ...FORM, user: 'u@x', password: 'p@ss:/#%\'" ä', name: 'my db', port: '5433' },
+      { ...FORM, host: '::1', sslmode: 'disable' },
+      { ...FORM, host: '/var/run/postgresql', sslmode: 'disable' },
+      { ...FORM, sslmode: 'verify-full', sslCa: '/etc/ca.pem', sslTouched: true },
+      { ...FORM, host: 'localhost', sslmode: 'require', sslTouched: true },
+    ];
+    for (const form of forms) {
+      expect(fieldsOf(formFromUrl(urlFromForm(form), FORM))).toEqual(fieldsOf(form));
+    }
+  });
+
+  it('names TLS in the URL only once someone picked it, so it keeps following the host', () => {
+    expect(urlFromForm(FORM)).toBe('postgres://fredy@db.lan:5432/fredy');
+    expect(urlFromForm({ ...FORM, password: 's3cret', sslTouched: true })).toBe(
+      'postgres://fredy:s3cret@db.lan:5432/fredy?sslmode=require',
+    );
+  });
+
+  it('has no URL for a form without host, user and password', () => {
+    expect(urlFromForm({ ...FORM, host: '', user: '' })).toBe('');
   });
 
   it('presets TLS the way the server does: off on this machine, required elsewhere', () => {

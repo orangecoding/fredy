@@ -15,19 +15,78 @@ const ROWS_PER_SECOND = 1500;
 const CANCELLABLE = new Set(['waiting-for-jobs', 'creating', 'migrating', 'copying']);
 const ENDED = new Set(['done', 'failed', 'cancelled']);
 
+/** The TLS modes Fredy connects with, as the server reads them. */
+const SSL_MODES = ['disable', 'require', 'verify-full'];
+
 /**
- * The password of a pasted `postgres://` URL, decoded. The server fills the other fields but never
- * sends a password back, so the page takes it from the URL itself.
+ * The form with the fields a `postgres://` URL names, decoded; a field the URL leaves out is
+ * emptied (the port goes back to 5432, TLS back to following the host), since the URL and the
+ * fields follow each other. libpq's query parameters `host`, `port`, `user`, `password` and
+ * `sslrootcert` are read too: a socket folder can only be written there.
  *
  * @param {string} url
- * @returns {string} Empty when the URL has none or is no URL.
+ * @param {object} form
+ * @returns {object | null} Null for what is no PostgreSQL URL, or not yet while it is typed.
  */
-export function passwordFromUrl(url) {
+export function formFromUrl(url, form) {
+  let parsed;
   try {
-    return decodeURIComponent(new URL(String(url).trim()).password);
+    parsed = new URL(String(url).trim());
   } catch {
-    return '';
+    return null;
   }
+  if (parsed.protocol !== 'postgres:' && parsed.protocol !== 'postgresql:') return null;
+  const query = (name) => parsed.searchParams.get(name);
+  const sslmode = query('sslmode');
+  if (sslmode != null && !SSL_MODES.includes(sslmode)) return null;
+  try {
+    const host = query('host') ?? decodeURIComponent(parsed.hostname.replace(/^\[(.*)\]$/, '$1'));
+    return {
+      ...form,
+      host,
+      port: query('port') ?? (parsed.port || '5432'),
+      name: decodeURIComponent(parsed.pathname.replace(/^\//, '')),
+      user: query('user') ?? decodeURIComponent(parsed.username),
+      password: query('password') ?? decodeURIComponent(parsed.password),
+      sslmode: sslmode ?? defaultSslMode(host),
+      sslCa: query('sslrootcert') ?? '',
+      sslTouched: sslmode != null,
+    };
+  } catch {
+    // A % that starts no escape.
+    return null;
+  }
+}
+
+/**
+ * The `postgres://` URL of the form's fields, for the URL field to follow them. TLS is named only
+ * once someone picked it, so that a URL read back keeps it following the host.
+ *
+ * @param {{host: string, port: string, name: string, user: string, password: string,
+ *   sslmode: string, sslCa: string, sslTouched: boolean}} form
+ * @returns {string} Empty while host, user and password are.
+ */
+export function urlFromForm(form) {
+  const host = String(form.host ?? '').trim();
+  const port = String(form.port ?? '').trim();
+  if (host === '' && form.user === '' && form.password === '') return '';
+  const params = new URLSearchParams();
+  let authority = '';
+  if (host.startsWith('/')) {
+    // A socket folder cannot stand where a host does; libpq reads it, and what goes with it, here.
+    params.set('host', host);
+    if (port !== '') params.set('port', port);
+    if (form.user !== '') params.set('user', form.user);
+    if (form.password !== '') params.set('password', form.password);
+  } else {
+    const password = form.password === '' ? '' : `:${encodeURIComponent(form.password)}`;
+    const credentials = form.user === '' && password === '' ? '' : `${encodeURIComponent(form.user)}${password}@`;
+    authority = `${credentials}${host.includes(':') ? `[${host}]` : host}${port === '' ? '' : `:${port}`}`;
+  }
+  if (form.sslTouched) params.set('sslmode', form.sslmode);
+  if (form.sslmode === 'verify-full' && form.sslCa.trim() !== '') params.set('sslrootcert', form.sslCa.trim());
+  const search = params.toString();
+  return `postgres://${authority}/${encodeURIComponent(form.name)}${search === '' ? '' : `?${search}`}`;
 }
 
 /**
