@@ -1320,7 +1320,7 @@
   "footer.landmark": "Pied de page",
   "dashboard.noData": "Aucune donnée",
   "databaseChoice.title": "Où Fredy doit-il garder ses données ?",
-  "databaseChoice.body": "Pour l'instant dans SQLite, un seul fichier dans {{path}}. Rien à configurer, et c'est le bon choix pour la plupart des installations. Choisissez PostgreSQL si vous en utilisez déjà un et voulez y mettre les données de Fredy, à côté de vos autres services et dans leurs sauvegardes.",
+  "databaseChoice.body": "Pour l'instant dans SQLite, un seul fichier dans {{path}}. Rien à configurer, et c'est le bon choix pour la plupart des installations. Choisissez PostgreSQL pour une installation plus importante ou de niveau entreprise, ou si vous utilisez déjà un serveur PostgreSQL et voulez y mettre les données de Fredy, à côté de vos autres services et dans leurs sauvegardes.",
   "databaseChoice.later": "Vous pourrez changer plus tard, dans les deux sens, sous Administration, Base de données.",
   "databaseChoice.keep": "Garder SQLite",
   "databaseChoice.usePostgres": "Utiliser PostgreSQL",

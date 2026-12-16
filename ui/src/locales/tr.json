@@ -1280,7 +1280,7 @@
   "footer.landmark": "Alt bilgi",
   "dashboard.noData": "Veri Yok",
   "databaseChoice.title": "Fredy verilerini nerede tutsun?",
-  "databaseChoice.body": "Şu anda SQLite'ta, {{path}} içinde tek bir dosya. Kurulacak bir şey yok ve çoğu kurulum için doğru seçim. Zaten bir PostgreSQL çalıştırıyorsanız ve Fredy'nin verilerini diğer servislerinizin yanında ve onların yedeklerinde istiyorsanız PostgreSQL'i seçin.",
+  "databaseChoice.body": "Şu anda SQLite'ta, {{path}} içinde tek bir dosya. Kurulacak bir şey yok ve çoğu kurulum için doğru seçim. Daha büyük ya da kurumsal düzeyde bir kurulum için veya zaten bir PostgreSQL sunucusu çalıştırıyorsanız ve Fredy'nin verilerini diğer servislerinizin yanında ve onların yedeklerinde istiyorsanız PostgreSQL'i seçin.",
   "databaseChoice.later": "Daha sonra her iki yönde de Yönetim, Veritabanı altından değiştirebilirsiniz.",
   "databaseChoice.keep": "SQLite'ı koru",
   "databaseChoice.usePostgres": "PostgreSQL kullan",
