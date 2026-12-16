@@ -718,6 +718,7 @@
   "admin.database.checkRule": "Fehler müssen behoben sein, bevor es weitergeht. Warnungen brauchen nichts.",
   "admin.database.cleanedUp": "Was dieser Lauf in {{target}} angelegt hat, wurde wieder entfernt.",
   "admin.database.closingPage": "Diese Seite zu schließen hält sie nicht an. Öffne wieder Administration, Datenbank, um den Stand zu sehen.",
+  "admin.database.configCopyHint": "Fredy hält die Verbindung in conf/config.json. Diese Datei muss Updates also überleben, genau wie der Datenordner. Legt ein Update eine Kopie ohne database-Block an ihre Stelle, startet Fredy auf einer leeren SQLite-Datenbank. Deine Daten bleiben in PostgreSQL.",
   "admin.database.confirmHelp": "Die Migration betrifft alle Daten von Fredy, deshalb wird noch einmal nachgefragt.",
   "admin.database.confirmTitle": "Bestätige, dass du es bist",
   "admin.database.connected": "Verbunden",

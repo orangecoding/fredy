@@ -50,6 +50,7 @@ export default function ResultStep({ run, onDone, onAgain }) {
           />
         )}
         <p>{t('admin.database.jobsRunning')}</p>
+        {toPostgres && <p className="databasePage__note">{t('admin.database.configCopyHint')}</p>}
         <p className="databasePage__note">{t('admin.database.backupHint', { target: targetName })}</p>
         <div className="databasePage__footer">
           <Button theme="solid" type="primary" onClick={onDone}>

@@ -205,6 +205,11 @@ waiting for its database" status page. Fredy never starts empty next to its old 
 config points at an empty PostgreSQL database while `listings.db` still holds data, it does not start
 and shows a status page saying so. The log points you to the assistant.
 
+`conf/config.json` holds the connection, so it has to survive updates just like the data folder. A
+deployment that puts its own copy of the file in place on every update needs the `database` block in
+that copy too. Without it Fredy starts on an empty SQLite database. Nothing is lost: the data stays in
+PostgreSQL, and putting the block back and restarting Fredy brings it back.
+
 </details>
 
 <details>

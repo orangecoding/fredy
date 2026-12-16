@@ -687,6 +687,7 @@
   "admin.database.checkRule": "Devam etmeden önce hatalar giderilmeli. Uyarılar işlem gerektirmez.",
   "admin.database.cleanedUp": "Bu çalışmanın {{target}} içinde oluşturduğu her şey yeniden kaldırıldı.",
   "admin.database.closingPage": "Bu sayfayı kapatmak onu durdurmaz. Durumu görmek için Yönetim, Veritabanı'nı yeniden aç.",
+  "admin.database.configCopyHint": "Fredy bağlantıyı conf/config.json içinde tutar, bu yüzden bu dosya da veri klasörü gibi güncellemelerden sağ çıkmalı. Bir güncelleme onu database bloğu olmayan bir kopyayla değiştirirse Fredy boş bir SQLite veritabanıyla başlar. Verilerin PostgreSQL'de kalır.",
   "admin.database.confirmHelp": "Taşıma Fredy'nin tüm verilerine dokunur, bu yüzden bir kez daha sorar.",
   "admin.database.confirmTitle": "Sen olduğunu doğrula",
   "admin.database.connected": "Bağlı",

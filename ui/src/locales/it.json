@@ -718,6 +718,7 @@
   "admin.database.checkRule": "Gli errori vanno corretti prima di proseguire. Gli avvisi non richiedono azioni.",
   "admin.database.cleanedUp": "Ciò che questa esecuzione ha creato in {{target}} è stato rimosso.",
   "admin.database.closingPage": "Chiudere questa pagina non la interrompe. Riapri Amministrazione, Database per vedere a che punto è.",
+  "admin.database.configCopyHint": "Fredy tiene la connessione in conf/config.json, quindi questo file deve sopravvivere agli aggiornamenti, come la cartella dei dati. Se un aggiornamento lo sostituisce con una copia senza il blocco database, Fredy si avvia su un database SQLite vuoto. I tuoi dati restano in PostgreSQL.",
   "admin.database.confirmHelp": "La migrazione tocca tutti i dati di Fredy, quindi chiede ancora una volta.",
   "admin.database.confirmTitle": "Conferma che sei tu",
   "admin.database.connected": "Connesso",
