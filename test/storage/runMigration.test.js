@@ -200,6 +200,28 @@ describe.skipIf(!process.env.TEST_PG_URL)('a database migration', () => {
     expect(db.dialect).toBe('postgres');
   });
 
+  it('moves a database older versions of Fredy left extra tables and columns in, and leaves those behind', async () => {
+    const db = await startFredy();
+    await db.execute(`ALTER TABLE listings ADD COLUMN city TEXT`);
+    await db.execute(`UPDATE listings SET city = 'Köln'`);
+    await db.execute(`CREATE TABLE oauth_clients (id TEXT PRIMARY KEY, name TEXT)`);
+    await db.execute(`INSERT INTO oauth_clients (id, name) VALUES ('c1', 'old client')`);
+    const before = await counts(db);
+
+    state.runner.startMigration({
+      target: toPostgres(),
+      deleteBakFiles: false,
+      emptyMisfits: false,
+      paths: state.paths,
+    });
+    const there = await settled();
+
+    expect(there.error).toBeUndefined();
+    expect(there).toMatchObject({ direction: 'to-postgres', phase: 'done' });
+    expect(await counts(db)).toEqual({ ...before, settings: before.settings + 1 });
+    expect(await db.tableExists('oauth_clients')).toBe(false);
+  });
+
   it('on the way back copies and drops only its own tables, never those of others in the same database', async () => {
     const db = await startFredy();
     state.runner.startMigration({

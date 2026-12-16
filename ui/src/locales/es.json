@@ -752,6 +752,8 @@
   "admin.database.item.folderNotWritable": "La carpeta {{path}} no admite escritura",
   "admin.database.item.folderNotWritableText": "El usuario de Fredy necesita escribir allí.",
   "admin.database.item.folderWritable": "La carpeta {{path}} admite escritura",
+  "admin.database.item.leftBehind": "Los restos de versiones antiguas de Fredy no se copian",
+  "admin.database.item.leftBehindText": "Fredy ya no los usa: {{names}}. Desaparecen con la base de datos antigua.",
   "admin.database.item.leftover": "Una migración interrumpida dejó datos aquí",
   "admin.database.item.leftoverText": "Una migración iniciada el {{time}} no terminó. Elimina sus restos en la página Base de datos y vuelve a intentarlo.",
   "admin.database.item.misfits": "{{count}} valores no encajan en PostgreSQL",

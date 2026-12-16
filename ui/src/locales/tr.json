@@ -721,6 +721,8 @@
   "admin.database.item.folderNotWritable": "{{path}} klasörüne yazılamıyor",
   "admin.database.item.folderNotWritableText": "Fredy'nin kullanıcısının oraya yazabilmesi gerekir.",
   "admin.database.item.folderWritable": "{{path}} klasörüne yazılabiliyor",
+  "admin.database.item.leftBehind": "Eski Fredy sürümlerinden kalanlar kopyalanmaz",
+  "admin.database.item.leftBehindText": "Fredy bunları artık kullanmıyor: {{names}}. Eski veritabanıyla birlikte kaybolurlar.",
   "admin.database.item.leftover": "Yarıda kalan bir taşıma burada veri bıraktı",
   "admin.database.item.leftoverText": "{{time}} tarihinde başlayan bir taşıma bitmedi. Bıraktıklarını Veritabanı sayfasında kaldır, sonra tekrar dene.",
   "admin.database.item.misfits": "{{count}} değer PostgreSQL'e uymuyor",

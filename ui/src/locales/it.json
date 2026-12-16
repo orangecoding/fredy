@@ -752,6 +752,8 @@
   "admin.database.item.folderNotWritable": "La cartella {{path}} non è scrivibile",
   "admin.database.item.folderNotWritableText": "L'utente di Fredy deve poterci scrivere.",
   "admin.database.item.folderWritable": "La cartella {{path}} è scrivibile",
+  "admin.database.item.leftBehind": "I residui di versioni precedenti di Fredy non vengono copiati",
+  "admin.database.item.leftBehindText": "Fredy non li usa più: {{names}}. Spariscono con il vecchio database.",
   "admin.database.item.leftover": "Una migrazione interrotta ha lasciato dati qui",
   "admin.database.item.leftoverText": "Una migrazione avviata il {{time}} non è terminata. Rimuovi i suoi resti nella pagina Database, poi riprova.",
   "admin.database.item.misfits": "{{count}} valori non sono adatti a PostgreSQL",

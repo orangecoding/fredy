@@ -13,6 +13,7 @@ import {
   copyDatabase,
   countRows,
   findMisfits,
+  leftBehind,
   tableOrder,
 } from '../../lib/services/storage/migration/copyDatabase.js';
 import { createTestDb, forEachDialect } from '../helpers/testDb.js';
@@ -50,6 +51,18 @@ async function seededSource() {
       CREATED_AT,
     ]);
   }
+  return source;
+}
+
+/**
+ * What Fredy's own history left in older databases: a column migration 8 meant to drop and never
+ * did, and a table of migration 32, which migration 36 replaced under another name.
+ */
+async function withLeftovers(source) {
+  await source.execute(`ALTER TABLE listings ADD COLUMN city TEXT`);
+  await source.execute(`UPDATE listings SET city = 'Köln'`);
+  await source.execute(`CREATE TABLE oauth_clients (id TEXT PRIMARY KEY, name TEXT)`);
+  await source.execute(`INSERT INTO oauth_clients (id, name) VALUES ('c1', 'old client')`);
   return source;
 }
 
@@ -113,6 +126,19 @@ forEachDialect((dialect) => {
       expect(listing).toEqual({ title: TITLE, rooms: 2.5, created_at: CREATED_AT, description: null });
     });
 
+    it('leaves behind what older versions of Fredy left in the database, and copies the rest', async () => {
+      const source = await withLeftovers(await seededSource());
+      const target = await createTestDb({ dialect });
+
+      const result = await copyDatabase(source, target);
+
+      expect(result.tables).not.toHaveProperty('oauth_clients');
+      expect(result.tables).toMatchObject({ users: 1, jobs: 1, listings: 1, listing_media: 1, debug_logs: 3 });
+      expect(await target.tableExists('oauth_clients')).toBe(false);
+      expect(await target.get(`SELECT * FROM listings WHERE id = 'l1'`)).not.toHaveProperty('city');
+      expect(await target.get(`SELECT title FROM listings WHERE id = 'l1'`)).toEqual({ title: TITLE });
+    });
+
     it('hands out the next id after the copied ones', async () => {
       const source = await seededSource();
       const target = await createTestDb({ dialect });
@@ -150,6 +176,29 @@ forEachDialect((dialect) => {
       expect(progress.at(-1)).toEqual({ table: 'users', copied: BATCH_SIZE, total: BATCH_SIZE * 2 + 10 });
       expect(await countRows(target, ['users', 'jobs'])).toEqual({ users: BATCH_SIZE, jobs: 0 });
     });
+  });
+});
+
+describe('what older versions of Fredy left behind', () => {
+  it('names the tables and columns a SQLite database holds that Fredy no longer has', async () => {
+    expect(await leftBehind(await seededSource())).toEqual([]);
+    expect(await leftBehind(await withLeftovers(await seededSource()))).toEqual(['listings.city', 'oauth_clients']);
+  });
+
+  // So a column one of the two lacks is never taken for a leftover and left behind.
+  it('knows every table and column of a migrated SQLite database the way PostgreSQL has them', async () => {
+    const sqlite = await sqliteFacade();
+    const actual = {};
+    for (const table of await tableOrder(sqlite)) {
+      const columns = await sqlite.query('SELECT name FROM pragma_table_info(?)', [table]);
+      actual[table] = columns.map(({ name }) => name).sort();
+    }
+
+    const expected = {};
+    for (const [table, columns] of Object.entries(postgresColumnTypes())) {
+      if (table !== 'schema_migrations') expected[table] = Object.keys(columns).sort();
+    }
+    expect(actual).toEqual(expected);
   });
 });
 

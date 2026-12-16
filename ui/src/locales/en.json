@@ -752,6 +752,8 @@
   "admin.database.item.folderNotWritable": "Folder {{path}} is not writable",
   "admin.database.item.folderNotWritableText": "Fredy's user needs to write there.",
   "admin.database.item.folderWritable": "Folder {{path}} is writable",
+  "admin.database.item.leftBehind": "Leftovers of older Fredy versions are not copied",
+  "admin.database.item.leftBehindText": "Fredy no longer uses them: {{names}}. They go away with the old database.",
   "admin.database.item.leftover": "An interrupted migration left data here",
   "admin.database.item.leftoverText": "A migration started {{time}} did not finish. Remove what it left on the Database page, then try again.",
   "admin.database.item.misfits": "{{count}} values do not fit PostgreSQL",

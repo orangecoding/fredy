@@ -179,6 +179,11 @@ function useItemText({ id, status, params }, target) {
             title: t('admin.database.item.fileExists', { path: params.path ?? '' }),
             detail: t('admin.database.item.noFileText'),
           };
+    case 'left-behind':
+      return {
+        title: t('admin.database.item.leftBehind'),
+        detail: t('admin.database.item.leftBehindText', { names: params.names.join(', ') }),
+      };
     case 'disk-space':
       return {
         title: ok ? t('admin.database.item.room') : t('admin.database.item.noRoom'),

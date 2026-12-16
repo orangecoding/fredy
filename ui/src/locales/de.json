@@ -752,6 +752,8 @@
   "admin.database.item.folderNotWritable": "Ordner {{path}} ist nicht beschreibbar",
   "admin.database.item.folderNotWritableText": "Fredys Benutzer muss dort schreiben dürfen.",
   "admin.database.item.folderWritable": "Ordner {{path}} ist beschreibbar",
+  "admin.database.item.leftBehind": "Reste älterer Fredy-Versionen werden nicht kopiert",
+  "admin.database.item.leftBehindText": "Fredy nutzt sie nicht mehr: {{names}}. Sie verschwinden mit der alten Datenbank.",
   "admin.database.item.leftover": "Eine abgebrochene Migration hat hier Daten hinterlassen",
   "admin.database.item.leftoverText": "Eine Migration vom {{time}} wurde nicht fertig. Entferne ihre Reste auf der Datenbank-Seite und versuch es dann noch einmal.",
   "admin.database.item.misfits": "{{count}} Werte passen nicht zu PostgreSQL",

@@ -128,6 +128,17 @@ describe('GET /', () => {
     expect(body.oldSource).toBeNull();
   });
 
+  it('counts only the tables a migration copies, not those older versions of Fredy left', async () => {
+    const { app, db } = await buildApp();
+    await db.execute(`CREATE TABLE oauth_clients (id TEXT PRIMARY KEY)`);
+    await db.execute(`INSERT INTO oauth_clients (id) VALUES ('c1')`);
+
+    const body = (await call(app, 'GET', '')).json();
+
+    expect(body.current.tables.map((table) => table.name)).not.toContain('oauth_clients');
+    expect(body.current.rows).toBe(body.current.tables.reduce((sum, table) => sum + table.rows, 0));
+  });
+
   it('names the old database a migration could not remove, without its password', async () => {
     const { writeMarker } = await import('../../lib/services/storage/migration/marker.js');
     writeMarker(
@@ -435,6 +446,23 @@ describe.skipIf(!PG)('POST /check against PostgreSQL', () => {
     expect(strict.json().canContinue).toBe(false);
     expect(item(lenient, 'misfits')).toEqual({ id: 'misfits', status: 'warning', params: { count: 1 } });
     expect(lenient.json().canContinue).toBe(true);
+  });
+
+  it('names what older versions of Fredy left behind as a warning, which does not stop the migration', async () => {
+    const user = await role();
+    const name = await database({ owner: user });
+    const { app, db } = await buildApp();
+    await db.execute(`ALTER TABLE listings ADD COLUMN city TEXT`);
+    await db.execute(`CREATE TABLE oauth_clients (id TEXT PRIMARY KEY)`);
+
+    const response = await call(app, 'POST', '/check', { target: targetFor({ name, user, password: SECRET }) });
+
+    expect(item(response, 'left-behind')).toEqual({
+      id: 'left-behind',
+      status: 'warning',
+      params: { names: ['listings.city', 'oauth_clients'] },
+    });
+    expect(response.json().canContinue).toBe(true);
   });
 
   it('shows the PostgreSQL database in use without its password', async () => {
