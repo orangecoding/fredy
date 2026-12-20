@@ -17,7 +17,7 @@ import * as provider from '../../lib/provider/willhaben.js';
  * renaming an attribute is not.
  *
  * Assertions are structural rather than literal, because the same file runs against the fixture
- * (`yarn test:offline`) and against the live portal (`yarn test`), where every listing differs.
+ * (`pnpm test:offline`) and against the live portal (`pnpm test`), where every listing differs.
  */
 const TEST_TIMEOUT = 120_000;
 

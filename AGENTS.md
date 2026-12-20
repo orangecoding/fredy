@@ -15,31 +15,38 @@ Fredy is a self-hosted real estate finder for Germany. It scrapes German real es
 
 ```bash
 # Development
-yarn run start:backend:dev    # nodemon backend
-yarn run start:frontend:dev   # Vite dev server (proxies /api → :9998)
+pnpm run start:backend:dev    # nodemon backend
+pnpm run start:frontend:dev   # Vite dev server (proxies /api → :9998)
 
 # Production
-yarn run start:backend        # NODE_ENV=production node index.js
-yarn run build:frontend       # vite build → ui/public/
+pnpm run start:backend        # NODE_ENV=production node index.js
+pnpm run build:frontend       # vite build → ui/public/
 
 # Tests
-yarn test                     # Live tests (hits actual providers)
-yarn test:offline             # Offline tests using HTML/JSON fixtures (fast, preferred)
-yarn test:download-fixtures   # Re-download fresh provider HTML fixtures
+pnpm test                     # Live tests (hits actual providers)
+pnpm test:offline             # Offline tests using HTML/JSON fixtures (fast, preferred)
+pnpm test:download-fixtures   # Re-download fresh provider HTML fixtures
 
 # Single test file
-TEST_MODE=offline npx vitest run test/provider/immoscout.test.js
+TEST_MODE=offline pnpm exec vitest run test/provider/immoscout.test.js
 
 # Lint / Format (oxlint + oxfmt, from the oxc toolchain)
-yarn lint && yarn lint:fix
-yarn format && yarn format:check
+pnpm lint && pnpm lint:fix
+pnpm format && pnpm format:check
 
 # The suite against PostgreSQL as well (any server you may create databases on)
-TEST_PG_URL=postgres://postgres:postgres@localhost:5432/postgres TEST_MODE=offline npx vitest run
+TEST_PG_URL=postgres://postgres:postgres@localhost:5432/postgres TEST_MODE=offline pnpm exec vitest run
 
 # DB migrations
-yarn migratedb
+pnpm migratedb
 ```
+
+### pnpm
+
+- The package manager is pnpm, pinned in `packageManager` in `package.json`. `corepack enable pnpm`, or any pnpm 12 or newer, runs exactly that version. No `yarn.lock`, no `package-lock.json`.
+- pnpm reads its settings from `pnpm-workspace.yaml`, not from package.json. The vite version lives there in the `catalog`; package.json says `"vite": "catalog:"` and the override pins vitest, @vitest/mocker and @vitejs/plugin-react to the same copy. Bump vite in the catalog only.
+- Dependency build scripts are off unless `allowBuilds` in `pnpm-workspace.yaml` allows them. better-sqlite3 and sharp ship prebuilt binaries and need none. A new dependency that does need one fails `pnpm install` with `ERR_PNPM_IGNORED_BUILDS` until it is listed there.
+- `node_modules` is strict: code can only import packages listed in package.json. A package that only arrives as a dependency of another one is not reachable, even when it is installed. Add it to package.json instead.
 
 ## Architecture
 
@@ -407,7 +414,7 @@ One WebAuthn passkey per user (`user_passkey`, keyed by `user_id`), through `@si
 - **Lint / format** - oxlint (`.oxlintrc.json`) and oxfmt (`.oxfmtrc.json`), both from the oxc toolchain. There is no ESLint and no Prettier; `eslint-disable` comments still work because oxlint reads them
 - **Copyright header** required on all `.js` files - enforced by `lint-staged` pre-commit hook via `copyright.js`
 - **`NoNewListingsWarning`** (`lib/errors.js`) is used as control flow to short-circuit the pipeline (not an error)
-- **Test fixtures** in `test/testFixtures/` - HTML/JSON snapshots per provider; `TEST_MODE=offline` mocks `puppeteerExtractor` and global `fetch` via `test/offlineFixtures.js`. A provider with a fixture module in `tools/testFixtures/providers/` (funda, pararius, kamernet) owns both halves of its fixtures: `record` (what `yarn test:download-fixtures` saves) and `route(url, emptyPage)` (which recording answers a url, and `emptyPage` past the end of a search where the portal really answers an empty one; Funda instead serves its last page, so every Funda result page gets the recording). Offline `fetch` still only answers the hosts in `FETCHED_PAGE_HOSTS`, so a browser-only portal stays blocked there. New providers should add one rather than special cases in the recorder or the offline mocks
+- **Test fixtures** in `test/testFixtures/` - HTML/JSON snapshots per provider; `TEST_MODE=offline` mocks `puppeteerExtractor` and global `fetch` via `test/offlineFixtures.js`. A provider with a fixture module in `tools/testFixtures/providers/` (funda, pararius, kamernet) owns both halves of its fixtures: `record` (what `pnpm test:download-fixtures` saves) and `route(url, emptyPage)` (which recording answers a url, and `emptyPage` past the end of a search where the portal really answers an empty one; Funda instead serves its last page, so every Funda result page gets the recording). Offline `fetch` still only answers the hosts in `FETCHED_PAGE_HOSTS`, so a browser-only portal stays blocked there. New providers should add one rather than special cases in the recorder or the offline mocks
 - **`conf/config.json`** is the only runtime config file; created with defaults if missing, written with mode 0600 because it can hold the PostgreSQL password
 
 ## Coding

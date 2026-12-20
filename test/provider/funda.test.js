@@ -13,7 +13,7 @@ import * as provider from '../../lib/provider/funda.js';
  * Funda, read from the Nuxt payload of its result page.
  *
  * The pipeline assertions are structural, because the same file runs against the recorded page
- * (`yarn test:offline`) and against the live site (`yarn test`). The normalisation cases below build
+ * (`pnpm test:offline`) and against the live site (`pnpm test`). The normalisation cases below build
  * their listings by hand, in the shape the payload carries, so they pin the rules rather than the
  * day the fixture was recorded.
  */

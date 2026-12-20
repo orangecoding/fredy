@@ -16,8 +16,8 @@ import * as provider from '../../lib/provider/flatfox.js';
  * listings. Both are served from fixtures offline, so a run that only manages the first request
  * would surface as an empty result rather than passing quietly.
  *
- * Assertions are structural, because the same file runs against the fixture (`yarn test:offline`)
- * and against the live API (`yarn test`).
+ * Assertions are structural, because the same file runs against the fixture (`pnpm test:offline`)
+ * and against the live API (`pnpm test`).
  */
 const TEST_TIMEOUT = 120_000;
 

@@ -19,8 +19,8 @@ import { fileURLToPath } from 'url';
  * release on GitHub.
  *
  * Two modes:
- *   yarn release      stable release, tagged with the package.json version, cut from master
- *   yarn release:pre  pre-release, tagged <version>-pre.<n>, cut from develop
+ *   pnpm release      stable release, tagged with the package.json version, cut from master
+ *   pnpm release:pre  pre-release, tagged <version>-pre.<n>, cut from develop
  *
  * Add --dry-run to either one to see the tag, the diff base and the notes without touching GitHub.
  */

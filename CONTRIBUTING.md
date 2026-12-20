@@ -192,11 +192,11 @@ export const config = {
 
 If you've written a new provider you are an awesome person. If you now write tests for it, you are even more awesome. And who doesn't want to be more awesome, right?
 
-`yarn test:offline` runs everything against SQLite in memory. Fredy runs on PostgreSQL too, so if your change touches SQL, run the suite against PostgreSQL as well. Any server you may create databases on will do, a throwaway container is easiest:
+`pnpm test:offline` runs everything against SQLite in memory. Fredy runs on PostgreSQL too, so if your change touches SQL, run the suite against PostgreSQL as well. Any server you may create databases on will do, a throwaway container is easiest:
 
 ```bash
 docker run -d --name fredy-pg-test -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:16
-TEST_PG_URL=postgres://postgres:postgres@localhost:5432/postgres TEST_MODE=offline npx vitest run
+TEST_PG_URL=postgres://postgres:postgres@localhost:5432/postgres TEST_MODE=offline pnpm exec vitest run
 ```
 
 Every test gets a fresh `fredy_test_*` database there, and they are dropped again afterwards. CI does the same on every PR. A test whose SQL has to behave the same on both databases can run on both in one go with `forEachDialect` from `test/helpers/testDb.js`.
@@ -223,11 +223,11 @@ export async function up(tx) {
 
 #### Codestyle
 
-I'm using oxlint and oxfmt (the oxc toolchain) to maintain quote style and quality. Run `yarn lint` and `yarn format` before opening a PR. Do not skip it...
+I'm using oxlint and oxfmt (the oxc toolchain) to maintain quote style and quality. Run `pnpm lint` and `pnpm format` before opening a PR. Do not skip it...
 
 ##### To-do before merging:
 
-- Have you executed the tests? (`yarn test:offline`, or `yarn test` to hit the live providers, and with `TEST_PG_URL` when you touched SQL)
+- Have you executed the tests? (`pnpm test:offline`, or `pnpm test` to hit the live providers, and with `TEST_PG_URL` when you touched SQL)
 - Are you sure the changes are useful for everybody? Or is it maybe a custom modification just for your case?
 
 _Thanks!_ :heart:

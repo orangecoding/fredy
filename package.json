@@ -1,6 +1,6 @@
 {
   "name": "fredy",
-  "version": "32.2.0",
+  "version": "32.3.0",
   "description": "Fredy - [F]ind [R]eal [E]state [D]amn Eas[y] - Fredy keeps searching for new apartments, houses, and flats in Europe on platforms like ImmoScout24, Immowelt, Immonet, eBay Kleinanzeigen, and WG-Gesucht and instantly delivers the results to you via Slack, Telegram, Email, Discord or ntfy, so you can focus on the more important things in life ;)",
   "scripts": {
     "prepare": "husky",
@@ -26,13 +26,10 @@
   "type": "module",
   "lint-staged": {
     "*.{js,jsx}": [
-      "yarn lint",
-      "yarn format",
-      "yarn copyright"
+      "pnpm lint",
+      "pnpm format",
+      "pnpm copyright"
     ]
-  },
-  "resolutions": {
-    "vite": "8.4.2"
   },
   "main": "index.js",
   "author": "Christian Kellner",
@@ -58,10 +55,12 @@
   "license": "Apache-2.0",
   "engines": {
     "node": ">=24.5.0",
-    "npm": ">=7.0.0"
+    "pnpm": ">=12"
   },
+  "packageManager": "pnpm@12.30.1",
   "dependencies": {
     "@douyinfe/semi-icons": "^2.105.2",
+    "@douyinfe/semi-illustrations": "^2.105.2",
     "@douyinfe/semi-ui-19": "^2.105.2",
     "@fastify/cookie": "^11.1.5",
     "@fastify/helmet": "^13.2.1",
@@ -105,9 +104,10 @@
     "sharp": "^0.35.6",
     "slack": "11.0.2",
     "unpdf": "3.1.0",
-    "vite": "8.4.4",
+    "vite": "catalog:",
     "web-push": "4.0.0",
     "x-var": "^3.0.1",
+    "zod": "^4.6.7",
     "zustand": "^5.1.0"
   },
   "devDependencies": {
@@ -119,6 +119,7 @@
     "nodemon": "^3.1.14",
     "oxfmt": "^0.83.0",
     "oxlint": "^1.98.0",
+    "undici": "^7.28.0",
     "vitest": "^5.1.2"
   }
 }

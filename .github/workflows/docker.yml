@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - 'master'
-    # '!*-pre.*' keeps the pre-release tags created by `yarn release:pre` out of the stable
+    # '!*-pre.*' keeps the pre-release tags created by `pnpm release:pre` out of the stable
     # image - those are built from develop and belong in fredy-pre-release (see pre-release.yml).
     tags:
       - '*'

@@ -1,13 +1,14 @@
 # 🛠️ Development
 
-Requirement: **Node.js 24.5.0 or higher** (see `engines` in `package.json`).
+Requirement: **Node.js 24.5.0 or higher** (see `engines` in `package.json`) and **pnpm**.
+`corepack enable pnpm` sets up the version pinned in the `packageManager` field.
 
 ## Development mode
 
 ``` bash
-yarn
-yarn run start:backend:dev
-yarn run start:frontend:dev
+pnpm install
+pnpm run start:backend:dev
+pnpm run start:frontend:dev
 ```
 
 Check your terminal to see what port the frontend is running on.
@@ -15,9 +16,9 @@ Check your terminal to see what port the frontend is running on.
 ## Tests
 
 ``` bash
-yarn run test                    # "online": runs against the actual providers
-yarn run test:offline            # "offline": runs against test fixtures, much faster
-yarn run test:download-fixtures  # refresh fixtures after a provider changed its code
+pnpm run test                    # "online": runs against the actual providers
+pnpm run test:offline            # "offline": runs against test fixtures, much faster
+pnpm run test:download-fixtures  # refresh fixtures after a provider changed its code
 ```
 
 The offline suite uses fixtures instead of live providers and is good enough to test the core
@@ -57,7 +58,7 @@ The `_meta` fields:
 > [available Semi UI locales on GitHub](https://github.com/DouyinFE/semi-design/tree/main/packages/semi-ui/locale/source)
 > for the full list.
 
-After adding the file, rebuild the frontend (`yarn build:frontend` or restart the dev server) and the
+After adding the file, rebuild the frontend (`pnpm build:frontend` or restart the dev server) and the
 new language appears automatically in **Settings → Preferences → Language**.
 
 ## Writing a provider or a notification adapter

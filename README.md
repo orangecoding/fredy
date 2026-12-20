@@ -125,12 +125,13 @@ on.
 
 ### Node.js
 
-Needs Node.js 24.5.0 or newer.
+Needs Node.js 24.5.0 or newer and pnpm. `corepack enable pnpm` sets up the pnpm version Fredy is
+pinned to.
 
 ``` bash
-yarn
-yarn run build:frontend  # builds the Web UI into ui/public
-yarn run start:backend   # serves the UI and the API on port 9998
+pnpm install
+pnpm run build:frontend  # builds the Web UI into ui/public
+pnpm run start:backend   # serves the UI and the API on port 9998
 ```
 
 ### Unraid

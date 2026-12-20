@@ -40,7 +40,6 @@ docker-test.sh
 
 # Logs
 *.log
-npm-debug.log
 
 # Build artifacts (built fresh in container)
 dist/

@@ -17,7 +17,7 @@ import * as provider from '../../lib/provider/tecnocasa.js';
  * blacklist something to work on.
  *
  * Assertions are structural rather than literal, because the same file runs against the fixtures
- * (`yarn test:offline`) and against the live site (`yarn test`), where every advert differs. The
+ * (`pnpm test:offline`) and against the live site (`pnpm test`), where every advert differs. The
  * test pipeline enriches one listing only, which is why the description is asserted on that one.
  */
 const TEST_TIMEOUT = 120_000;

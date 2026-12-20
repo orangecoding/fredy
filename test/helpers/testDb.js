@@ -4,6 +4,7 @@
  */
 
 import crypto from 'crypto';
+import Database from 'better-sqlite3';
 import pg from 'pg';
 import db, { createFacade } from '../../lib/services/storage/db.js';
 import { parsePostgresUrl, readDatabaseConfig, toPgClientConfig } from '../../lib/services/storage/dbConfig.js';
@@ -103,10 +104,54 @@ async function pgTemplate() {
 }
 
 /**
+ * The SQLite counterpart of {@link pgState}: the serialized image of a migrated in-memory database,
+ * made once per test file. On globalThis for the same reason, a module copy after
+ * `vi.resetModules()` reuses it.
+ *
+ * @type {{ template: Buffer | null }}
+ */
+const sqliteState = (globalThis.__fredyTestSqlite ??= { template: null });
+
+/**
+ * An in-memory SQLite connection, empty or loaded from a serialized image. foreign_keys is a setting
+ * of the connection, not part of the image, so it is switched on here as Fredy's driver does for
+ * its own files. The driver's other pragmas only tune file access.
+ *
+ * @param {Buffer} [image]
+ * @returns {import('better-sqlite3').Database}
+ */
+function openInMemory(image) {
+  const handle = new Database(image ?? ':memory:');
+  handle.pragma('foreign_keys = ON');
+  return handle;
+}
+
+/**
+ * The image every migrated SQLite test database of this file is copied from. Running all migrations
+ * for each test made them the bulk of a test's setup (they read and hash every migration file, and
+ * log two lines each); copying the image is a memcpy.
+ *
+ * @returns {Promise<Buffer>}
+ */
+async function sqliteTemplate() {
+  if (sqliteState.template != null) return sqliteState.template;
+  const handle = openInMemory();
+  const facade = createFacade();
+  await facade.useDriver(createSqliteDriver({ handle }));
+  try {
+    await runMigrations({ facade });
+    sqliteState.template = handle.serialize();
+  } finally {
+    await facade.close();
+  }
+  return sqliteState.template;
+}
+
+/**
  * Point the app's database facade at a fresh, empty database, with every migration applied unless
  * `migrate` is false. On SQLite an in-memory one; on PostgreSQL `fredy_test_<hex>`, made through
- * `TEST_PG_URL` (a migrated one copied from the file's template) and dropped again when the next
- * one is made and after the file. The storage modules
+ * `TEST_PG_URL` and dropped again when the next one is made and after the file. On both a migrated
+ * one is copied from the file's template. The storage modules
  * import the shared facade, and vitest gives every test file its own module graph, so this never
  * leaks into another file.
  *
@@ -124,8 +169,9 @@ export async function createTestDb({ migrate = true, dialect = process.env.TEST_
     await db.useDriver(createPostgresDriver({ ...testTarget(), name }, { poolSize: 4 }));
     return db;
   }
-  await db.useDriver(createSqliteDriver({ file: ':memory:' }));
-  if (migrate) await runMigrations();
+  await db.useDriver(
+    createSqliteDriver(migrate ? { handle: openInMemory(await sqliteTemplate()) } : { file: ':memory:' }),
+  );
   return db;
 }
 

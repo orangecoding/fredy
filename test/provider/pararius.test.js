@@ -13,7 +13,7 @@ import * as provider from '../../lib/provider/pararius.js';
  * Pararius, read from the cards of its server-rendered result page.
  *
  * The pipeline assertions are structural, because the same file runs against the recorded page
- * (`yarn test:offline`) and against the live site (`yarn test`).
+ * (`pnpm test:offline`) and against the live site (`pnpm test`).
  */
 const TEST_TIMEOUT = 180_000;
 const similarityCache = { checkAndAddEntry: () => false };

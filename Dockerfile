@@ -6,22 +6,25 @@ FROM --platform=$BUILDPLATFORM node:24-trixie-slim AS frontend
 
 WORKDIR /fredy
 
-ENV NODE_ENV=production
+ENV NODE_ENV=production \
+    COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 
-COPY package.json yarn.lock ./
+# pnpm comes through corepack, in the exact version the packageManager field in package.json names.
+RUN corepack enable pnpm
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 
 # --ignore-scripts: the bundle needs no compiled native module and no browser download, and
 # skipping them keeps this stage free of build tools. Vite's own binaries are platform packages
-# that install without scripts.
-RUN yarn config set network-timeout 600000 \
-  && yarn --frozen-lockfile --ignore-scripts
+# that install without scripts. The long fetch timeout is for slow registry responses in CI.
+RUN pnpm install --frozen-lockfile --ignore-scripts --fetch-timeout=600000
 
 COPY index.html vite.config.js ./
 # Static files Vite copies into the build as they are, such as the onboarding tour's pictures.
 COPY public ./public
 COPY ui ./ui
 
-RUN yarn build:frontend
+RUN pnpm build:frontend
 
 # Debian 13 (trixie, glibc 2.41) is required: since better-sqlite3 v13 the npm
 # tarball ships prebuilt binaries, and prebuilds/linux-arm64.node is linked
@@ -54,22 +57,25 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 make g++ \
   && rm -rf /var/lib/apt/lists/* \
   && mkdir -p /db /conf /fredy /home/node/.config /home/node/.cache \
-  && chown -R node:node /fredy /db /conf /home/node
+  && chown -R node:node /fredy /db /conf /home/node \
+  && corepack enable pnpm
 
 WORKDIR /fredy
 
 
 ENV NODE_ENV=production \
-    IS_DOCKER=true
+    IS_DOCKER=true \
+    COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 
-COPY --chown=node:node package.json yarn.lock ./
+COPY --chown=node:node package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 
 USER node
 
-# Install dependencies and purge build tools (only needed to compile better-sqlite3)
-RUN yarn config set network-timeout 600000 \
-  && yarn --frozen-lockfile \
-  && yarn cache clean
+# Install the production dependencies only. The package store, pnpm's caches and pnpm itself are
+# needed for the install alone, so they go in the same layer and do not end up in the image.
+RUN pnpm install --frozen-lockfile --prod --fetch-timeout=600000 --store-dir=/tmp/pnpm-store \
+  && rm -rf /tmp/pnpm-store /home/node/.cache/pnpm /home/node/.cache/node \
+    /home/node/.local/share/pnpm /home/node/.local/state/pnpm
 
 # Fail the build (per architecture) instead of shipping an image whose native
 # sqlite binding can't be dlopen'd on this base image's glibc

@@ -18,7 +18,7 @@ import * as tecnocasa from '../../lib/provider/tecnocasa.js';
  * being the same application.
  *
  * Assertions are structural rather than literal, because the same file runs against the fixtures
- * (`yarn test:offline`) and against the live site (`yarn test`), where every advert differs.
+ * (`pnpm test:offline`) and against the live site (`pnpm test`), where every advert differs.
  */
 const TEST_TIMEOUT = 120_000;
 

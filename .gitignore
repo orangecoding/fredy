@@ -2,7 +2,7 @@ node_modules/
 ui/public/
 db/*.json
 db/*.db*
-npm-debug.log
+pnpm-debug.log
 .DS_Store
 .idea
 .vscode

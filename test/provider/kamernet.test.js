@@ -11,7 +11,7 @@ import * as provider from '../../lib/provider/kamernet.js';
  * Kamernet, read from the Next.js data of its result page over plain HTTP.
  *
  * The pipeline assertions are structural, because the same file runs against the recorded page
- * (`yarn test:offline`) and against the live site (`yarn test`).
+ * (`pnpm test:offline`) and against the live site (`pnpm test`).
  */
 const TEST_TIMEOUT = 120_000;
 const similarityCache = { checkAndAddEntry: () => false };

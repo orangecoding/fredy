@@ -3,13 +3,13 @@
   "configurations": [
     {
       "name": "fredy-backend",
-      "runtimeExecutable": "yarn",
+      "runtimeExecutable": "pnpm",
       "runtimeArgs": ["run", "start:backend:dev"],
       "port": 9998
     },
     {
       "name": "fredy-frontend",
-      "runtimeExecutable": "yarn",
+      "runtimeExecutable": "pnpm",
       "runtimeArgs": ["run", "start:frontend:dev"],
       "port": 5173
     }

@@ -256,7 +256,7 @@ export default function OnboardingTour({ isAdmin, blocked }) {
             await resetTour();
           } catch (error) {
             console.warn(
-              'The tour can only be reset while the backend runs in dev mode (yarn run start:backend:dev).',
+              'The tour can only be reset while the backend runs in dev mode (pnpm run start:backend:dev).',
               error,
             );
             return;

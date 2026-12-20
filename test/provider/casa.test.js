@@ -18,7 +18,7 @@ import * as provider from '../../lib/provider/casa.js';
  * for a map search. Both shapes run through the same assertions here.
  *
  * Assertions are structural rather than literal, because the same file runs against the fixtures
- * (`yarn test:offline`) and against the live portal (`yarn test`), where every advert differs.
+ * (`pnpm test:offline`) and against the live portal (`pnpm test`), where every advert differs.
  */
 const TEST_TIMEOUT = 120_000;
 

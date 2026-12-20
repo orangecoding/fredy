@@ -24,7 +24,7 @@ const routerFiles = fs
  * `lib/services/security/adapterFields.js` while `jobRouter.js` still imported it. ESM resolves
  * named imports at link time, so the server threw `SyntaxError: ... does not provide an export
  * named 'sanitiseNotificationAdapter'` and refused to boot - while the whole suite stayed green,
- * because nothing imported a router. `yarn lint` misses it too: ESLint does not check named
+ * because nothing imported a router. `pnpm lint` misses it too: ESLint does not check named
  * exports across files.
  *
  * The check deliberately spawns `node` rather than `import()`-ing from inside the test. Vitest

@@ -220,7 +220,7 @@ The stdio transport communicates over stdin/stdout and is ideal for local LLM to
 ```bash
 MCP_TOKEN=fredy_<your-token> node mcp/stdio.js
 # or
-MCP_TOKEN=fredy_<your-token> yarn mcp:stdio
+MCP_TOKEN=fredy_<your-token> pnpm mcp:stdio
 ```
 
 ### Testing with MCP Inspector
@@ -228,7 +228,7 @@ MCP_TOKEN=fredy_<your-token> yarn mcp:stdio
 The [MCP Inspector](https://github.com/modelcontextprotocol/inspector) lets you interactively test your MCP server in a browser UI.
 
 ```bash
-npx @modelcontextprotocol/inspector -e MCP_TOKEN=fredy_<your-token> -- node mcp/stdio.js
+pnpm dlx @modelcontextprotocol/inspector -e MCP_TOKEN=fredy_<your-token> -- node mcp/stdio.js
 ```
 
 Once the inspector is running, open the URL shown in your terminal (usually `http://localhost:6274`). You can then:

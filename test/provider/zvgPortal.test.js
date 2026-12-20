@@ -10,8 +10,8 @@ import * as provider from '../../lib/provider/zvgPortal.js';
 
 /**
  * The ZVG-Portal lists forced-sale auctions in a server-rendered table and is searched by a form
- * POST. Assertions are structural, so the file runs against the fixture (`yarn test:offline`) and
- * against the live portal (`yarn test`).
+ * POST. Assertions are structural, so the file runs against the fixture (`pnpm test:offline`) and
+ * against the live portal (`pnpm test`).
  */
 const TEST_TIMEOUT = 120_000;
 

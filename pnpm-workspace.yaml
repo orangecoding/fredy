@@ -1,0 +1,16 @@
+# Fredy is a single package, not a monorepo. pnpm reads its settings from this file, the "pnpm"
+# field in package.json is no longer used.
+
+# The vite version lives here once. package.json refers to it with "catalog:" and the override
+# below forces the same version onto everything else that pulls vite in (vitest, @vitest/mocker,
+# @vitejs/plugin-react), so the build and the tests never run a second, older vite.
+catalog:
+  vite: 8.4.4
+
+overrides:
+  vite: 'catalog:'
+
+# pnpm runs no dependency build scripts unless they are listed here. better-sqlite3 and sharp ship
+# prebuilt binaries and need none. core-js only prints a funding message.
+allowBuilds:
+  core-js: false
