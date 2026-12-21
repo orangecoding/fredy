@@ -79,7 +79,7 @@ describe('extractNumber', () => {
     expect(extractNumber('1 234 567 €')).toBe(1234567);
   });
 
-  it("parses apostrophe-grouped thousands (e.g. \"1'860\")", () => {
+  it('parses apostrophe-grouped thousands (e.g. "1\'860")', () => {
     expect(extractNumber("1'860")).toBe(1860);
   });
 
