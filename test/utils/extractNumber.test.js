@@ -69,4 +69,22 @@ describe('extractNumber', () => {
   it('parses "1,5\\u00a0Zi." as 1.5 (with non-breaking space)', () => {
     expect(extractNumber('1,5\u00a0Zi.')).toBe(1.5);
   });
+
+  // A grouped rent must not collapse to its first group: "1 860 €" is 1860, not 1.
+  // Immowelt already strips grouping spaces before calling, other providers do not.
+  it('parses space-grouped thousands (e.g. "1 860 €")', () => {
+    expect(extractNumber('1 860 €')).toBe(1860);
+    expect(extractNumber('1 860 €')).toBe(1860);
+    expect(extractNumber('12 345,67 €')).toBe(12345.67);
+    expect(extractNumber('1 234 567 €')).toBe(1234567);
+  });
+
+  it('parses apostrophe-grouped thousands (e.g. "1\'860")', () => {
+    expect(extractNumber("1'860")).toBe(1860);
+  });
+
+  it('does not glue a following figure onto the first number', () => {
+    expect(extractNumber('3 Zimmer 85 m²')).toBe(3);
+    expect(extractNumber('85 m²')).toBe(85);
+  });
 });
