@@ -143,8 +143,9 @@ https://versteigerungspool.de/suche/zwangsversteigerungen.0/Freiburg?price=85000
 ```
 
 All 15 sites serve the same Inertia.js application over plain HTTP, so no browser is started. Results keep the host from your
-search URL (a `zvg-bw.de` search links back to `zvg-bw.de`). Paging uses `?page=N`, and `price` sets the upper Verkehrswert
-limit. The price is the court's Verkehrswert (appraised value), not an asking price; a 1 EUR placeholder is ignored, and
+search URL (a `zvg-bw.de` search links back to `zvg-bw.de`). Search pages (`/suche/...`) are ordered newest first and page via
+`?page=N`; `price` sets the upper Verkehrswert limit. Court pages (`/amtsgerichte/...`) are ordered by auction date (`Termin`)
+rather than publication date, so Fredy walks all pages of a court automatically (up to 10 pages per run). The price is the court's Verkehrswert (appraised value), not an asking price; a 1 EUR placeholder is ignored, and
 cancelled auctions are skipped. Detail enrichment reads living space (`Wohnfläche`, falling back to `Grundstücksfläche`),
 construction year, energy class, coordinates, photo gallery and full court description. Adding an auction by URL and activity
 checks (404/410 or `cancelled: true`) are supported; price tracking is not declared, and each auction is keyed by its platform

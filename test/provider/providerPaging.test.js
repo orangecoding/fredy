@@ -130,10 +130,10 @@ const PAGES = [
   ],
   [
     'versteigerungspool',
-    'https://versteigerungspool.de/amtsgerichte/freiburg.4387/zwangsversteigerungen?page=4',
-    'https://versteigerungspool.de/amtsgerichte/freiburg.4387/zwangsversteigerungen',
-    'https://versteigerungspool.de/amtsgerichte/freiburg.4387/zwangsversteigerungen?page=2',
-    'https://versteigerungspool.de/amtsgerichte/freiburg.4387/zwangsversteigerungen?page=3',
+    'https://versteigerungspool.de/suche/zwangsversteigerungen.0/Freiburg?page=4&price=850000',
+    'https://versteigerungspool.de/suche/zwangsversteigerungen.0/Freiburg?price=850000',
+    'https://versteigerungspool.de/suche/zwangsversteigerungen.0/Freiburg?page=2&price=850000',
+    'https://versteigerungspool.de/suche/zwangsversteigerungen.0/Freiburg?page=3&price=850000',
   ],
 ];
 

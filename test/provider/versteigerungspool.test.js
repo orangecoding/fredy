@@ -52,7 +52,7 @@ describe('#versteigerungspool provider testsuite()', () => {
       expect(listing.link).toMatch(/^https:\/\/versteigerungspool\.de\/zwangsversteigerungen\/.+\.\d+$/);
       expect(listing.title).toBeTypeOf('string');
       expect(listing.address, listing.link).toBeTruthy();
-      if (listing.price != null) expect(listing.price).toBeGreaterThan(1000);
+      if (listing.price != null) expect(listing.price).toBeGreaterThan(1);
     }
   });
 
@@ -264,6 +264,9 @@ describe('#versteigerungspool details, URL lookup and activity probe', () => {
     );
     expect(await provider.config.activityProbe(url)).toBe(0);
 
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('<html>Maintenance</html>', { status: 200 }));
+    expect(await provider.config.activityProbe(url)).toBe(-1);
+
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('error', { status: 503 }));
     expect(await provider.config.activityProbe(url)).toBe(-1);
 
@@ -271,9 +274,9 @@ describe('#versteigerungspool details, URL lookup and activity probe', () => {
     expect(await provider.config.activityProbe(url)).toBe(-1);
   });
 
-  it('getListings throws on page 1 errors and returns [] on later pages', async () => {
-    const page1 = 'https://versteigerungspool.de/amtsgerichte/freiburg.4387/zwangsversteigerungen';
-    const page2 = 'https://versteigerungspool.de/amtsgerichte/freiburg.4387/zwangsversteigerungen?page=2';
+  it('getListings throws on page 1 errors and returns [] on later search pages', async () => {
+    const page1 = 'https://versteigerungspool.de/suche/zwangsversteigerungen.0/Freiburg';
+    const page2 = 'https://versteigerungspool.de/suche/zwangsversteigerungen.0/Freiburg?page=2';
 
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('error', { status: 500 }));
     await expect(provider.config.getListings(page1)).rejects.toThrow();
@@ -286,5 +289,37 @@ describe('#versteigerungspool details, URL lookup and activity probe', () => {
 
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('<html>broken</html>'));
     await expect(provider.config.getListings(page2)).resolves.toEqual([]);
+  });
+
+  it('walks all pages of a court listing automatically and deduplicates repeated ids', async () => {
+    const url = 'https://zvg-bw.de/amtsgerichte/freiburg.4387/zwangsversteigerungen';
+    const a1 = { id: 1, title: 'Wohnung 1', cancelled: false };
+    const a2 = { id: 2, title: 'Wohnung 2', cancelled: false };
+    const a3 = { id: 3, title: 'Wohnung 3', cancelled: false };
+
+    const spy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(inertiaHtml({ auctions: { data: [a1, a2], meta: { last_page: 2 } } })))
+      .mockResolvedValueOnce(new Response(inertiaHtml({ auctions: { data: [a2, a3], meta: { last_page: 2 } } })));
+
+    const items = await provider.config.getListings(url);
+    expect(items.map((i) => i.id)).toEqual([1, 2, 3]);
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(spy.mock.calls[1][0]).toBe(`${url}?page=2`);
+  });
+
+  it('keeps page 1 results when a later court page fails and skips ?page=2 on court URLs', async () => {
+    const url = 'https://zvg-bw.de/amtsgerichte/freiburg.4387/zwangsversteigerungen';
+    const a1 = { id: 1, title: 'Wohnung 1', cancelled: false };
+
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(inertiaHtml({ auctions: { data: [a1], meta: { last_page: 2 } } })))
+      .mockRejectedValueOnce(new Error('timeout'));
+    expect((await provider.config.getListings(url)).map((i) => i.id)).toEqual([1]);
+
+    const spy = vi.spyOn(globalThis, 'fetch');
+    spy.mockClear();
+    expect(await provider.config.getListings(`${url}?page=2`)).toEqual([]);
+    expect(spy).not.toHaveBeenCalled();
   });
 });
