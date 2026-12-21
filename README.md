@@ -17,7 +17,7 @@
 </p>
 
 Fredy is a self-hosted real estate finder for Europe. I started building it all the way back in
-2017, and it has grown quite a bit since. Today it keeps an eye on 37 providers (ImmoScout24,
+2017, and it has grown quite a bit since. Today it keeps an eye on 38 providers (ImmoScout24,
 Kleinanzeigen, idealista, Funda and many more) in Germany, Austria, Switzerland, Spain, Italy,
 Portugal, France, Poland and the Netherlands. When a new listing shows up, Fredy sends it to you on
 Telegram, Slack, email, ntfy, Discord or wherever else you like. The same flat on three providers
@@ -279,9 +279,9 @@ password, and the account's passkey is removed too, which switches password sign
 
 ## Features
 
-- Watches **37 providers** in nine countries: ImmoScout24 (Germany and Austria), Immowelt,
+- Watches **38 providers** in nine countries: ImmoScout24 (Germany and Austria), Immowelt,
   Kleinanzeigen, WG-Gesucht, willhaben, Flatfox, idealista, Subito, leboncoin, SeLoger, Funda and
-  [25 more](doc/providers.md).
+  [26 more](doc/providers.md).
 - Sends new listings right away through Slack, Telegram, email (SMTP, SendGrid, Mailjet, Resend),
   ntfy, Gotify, Discord, Mattermost, Pushover, Apprise, browser and Web Push notifications, an RSS
   feed or a plain HTTP webhook.
@@ -334,7 +334,7 @@ listings are kept, but their matching price-change alerts are suppressed for tha
 
 | Topic                                                  | What is in there                                                                                                                                      |
 |--------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------|
-| [Providers & scraping](doc/providers.md)               | All 37 built-in providers, the Immoscout / idealista / Casa.it / French / Dutch provider specifics, and residential proxies for when a VPS gets blocked |
+| [Providers & scraping](doc/providers.md)               | All 38 built-in providers, the Immoscout / idealista / Casa.it / French / Dutch provider specifics, and residential proxies for when a VPS gets blocked |
 | [Scam detection](doc/scam-detection.md)                | The signals, their weights, the languages, and how to overrule Fredy                                                                                  |
 | [Financing calculator](doc/financing.md)               | Rent and Annuitätendarlehen, Kaufnebenkosten, Restschuld, the 35 % rule                                                                               |
 | [Travel time & public transport](doc/travel-time.md)   | Addresses and place types, estimated vs exact, route drawing, departure boards, operator settings                                                     |

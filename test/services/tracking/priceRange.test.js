@@ -171,6 +171,11 @@ const RECORDED_SEARCHES = [
     { min: 1000, max: 2000 },
   ],
   ['pararius', 'https://www.pararius.nl/huurwoningen/amsterdam/1000-2000', { min: 1000, max: 2000 }],
+  [
+    'versteigerungspool',
+    'https://versteigerungspool.de/suche/zwangsversteigerungen.0/Freiburg?price=850000',
+    { min: null, max: 850000 },
+  ],
 ];
 
 /**

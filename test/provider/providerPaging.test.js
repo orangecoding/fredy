@@ -128,6 +128,13 @@ const PAGES = [
     'https://kamernet.nl/huren/kamer-amsterdam?pageNo=2&sort=1',
     'https://kamernet.nl/huren/kamer-amsterdam?pageNo=3&sort=1',
   ],
+  [
+    'versteigerungspool',
+    'https://versteigerungspool.de/amtsgerichte/freiburg.4387/zwangsversteigerungen?page=4',
+    'https://versteigerungspool.de/amtsgerichte/freiburg.4387/zwangsversteigerungen',
+    'https://versteigerungspool.de/amtsgerichte/freiburg.4387/zwangsversteigerungen?page=2',
+    'https://versteigerungspool.de/amtsgerichte/freiburg.4387/zwangsversteigerungen?page=3',
+  ],
 ];
 
 describe('provider paging', () => {

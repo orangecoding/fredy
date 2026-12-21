@@ -235,6 +235,7 @@ const FETCHED_PAGE_HOSTS = [
   'tecnorete.it',
   // Answered by its fixture module through readFixture, like the extractor-read providers.
   'kamernet.nl',
+  'versteigerungspool.de',
 ];
 
 /** The app's api, on any of its three national hosts. `<cc>` follows the version in every path. */

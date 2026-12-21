@@ -7,7 +7,7 @@ platform into Fredy.
 > Always make sure the search results are sorted by **date**, so Fredy picks up the newest listings
 > first.
 
-## The 37 built-in providers
+## The 38 built-in providers
 
 **🇩🇪 Germany**
 
@@ -18,8 +18,8 @@ platform into Fredy.
 | Engel & Völkers | Immoscout           | Regionalimmobilien24   |
 | IMAXX           | Immowelt            | Schwarzes Brett Bremen |
 | InBerlinWohnen  | Kleinanzeigen       | Sparkasse Immobilien   |
-| KENSINGTON      | Wg gesucht          | ZVG-Portal             |
-| McMakler        |                     |                        |
+| KENSINGTON      | Wg gesucht          | Versteigerungspool     |
+| McMakler        |                     | ZVG-Portal             |
 
 **🇩🇪 Germany · 🇦🇹 Austria · 🇨🇭 Switzerland** · BETTERHOMES
 **🇦🇹 Austria** · willhaben · Immoscout Österreich
@@ -130,6 +130,25 @@ The price is the court's Verkehrswert (appraised value), not an asking price; a 
 while it has not set one, which Fredy leaves empty. The portal's own detail page only answers a request that comes from the portal
 itself, so the link of a listing opens the search page (find the auction by its Aktenzeichen, which is in the description) and Fredy
 reads the detail page for the court's description, the living area and the place of the auction.
+
+## Versteigerungspool
+
+Forced-sale auctions (Zwangsversteigerungen) from `versteigerungspool.de` and its 14 German regional state portals
+(`zvg-bw.de`, `zvbayern.de`, `zvbln.de`, `zvg-sh.de`, `zvhe.de`, `zvhh.de`, `zvmvp.de`, `zvnds.de`, `zvnrw-info.de`,
+`zvrlp.de`, `zvsaar.de`, `zvsachsen.de`, `zv-sa.de`, `zvthueringen.de`). Both court listing pages and search pages work:
+
+```
+https://zvg-bw.de/amtsgerichte/freiburg.4387/zwangsversteigerungen
+https://versteigerungspool.de/suche/zwangsversteigerungen.0/Freiburg?price=850000
+```
+
+All 15 sites serve the same Inertia.js application over plain HTTP, so no browser is started. Results keep the host from your
+search URL (a `zvg-bw.de` search links back to `zvg-bw.de`). Paging uses `?page=N`, and `price` sets the upper Verkehrswert
+limit. The price is the court's Verkehrswert (appraised value), not an asking price; a 1 EUR placeholder is ignored, and
+cancelled auctions are skipped. Detail enrichment reads living space (`Wohnfläche`, falling back to `Grundstücksfläche`),
+construction year, energy class, coordinates, photo gallery and full court description. Adding an auction by URL and activity
+checks (404/410 or `cancelled: true`) are supported; price tracking is not declared, and each auction is keyed by its platform
+id so a corrected Verkehrswert or rescheduled date does not announce it again.
 
 ## KENSINGTON
 

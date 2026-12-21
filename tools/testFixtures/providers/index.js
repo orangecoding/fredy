@@ -26,12 +26,13 @@
 import * as funda from './funda.js';
 import * as kamernet from './kamernet.js';
 import * as pararius from './pararius.js';
+import * as versteigerungspool from './versteigerungspool.js';
 
 /** A recorded page past the end of a search: the provider reads it as no further results. */
 export const EMPTY_PAGE = Symbol('empty page');
 
 /** @type {Readonly<Record<string, {record: Function, route: (url: URL, emptyPage: symbol) => (string|symbol|undefined)}>>} */
-export const FIXTURE_MODULES = Object.freeze({ funda, kamernet, pararius });
+export const FIXTURE_MODULES = Object.freeze({ funda, kamernet, pararius, versteigerungspool });
 
 /**
  * Which recording answers a url, for a provider with a fixture module.
