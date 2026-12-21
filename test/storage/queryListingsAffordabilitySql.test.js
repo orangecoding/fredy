@@ -5,7 +5,7 @@
 
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { affordabilityBandFor } from '../../lib/services/finance/listingFilter.js';
-import { rentThresholds, verdictForRent } from '../../lib/services/finance/affordability.js';
+import { rentThresholds, statedChargesOnTop, verdictForRent } from '../../lib/services/finance/affordability.js';
 
 /**
  * The sibling suite (queryListingsAffordability.test.js) asserts which SQL text and parameters
@@ -330,6 +330,81 @@ describe('queryListings affordability band against a real database', () => {
       );
       expect(row).toMatchObject({ charges_included: 1, charges: null });
       expect(await listingsStorage.getListingById('cc-cheap', USER)).toMatchObject({ charges_included: 1 });
+    });
+  });
+  /*
+   * A rent quoted cold whose advert states the charges beside it (issue #563) is warm once they are
+   * added, so it is held against the warm window with them added, exactly as `verdictForRent` holds it.
+   * A stated 0, or charges that swallow the rent, count as nothing stated, and those rows stay cold.
+   */
+  describe('a rent quoted cold with the charges stated', () => {
+    const STATED_LISTINGS = [
+      { id: 'st-in', price: 1150, chargesIncluded: 0, charges: 120 },
+      { id: 'st-at-ceiling', price: 1200, chargesIncluded: 0, charges: 200 },
+      { id: 'st-in-gap', price: 1200, chargesIncluded: 0, charges: 200.5 },
+      { id: 'st-far', price: 1400, chargesIncluded: 0, charges: 300 },
+      { id: 'st-unsaid', price: 1000, chargesIncluded: null, charges: 100 },
+      { id: 'st-zero', price: 1000, chargesIncluded: 0, charges: 0 },
+      { id: 'st-swallowing', price: 900, chargesIncluded: 0, charges: 900 },
+      { id: 'st-included', price: 1300, chargesIncluded: 1, charges: 200 },
+    ];
+
+    const HOUSEHOLD = {
+      personA: { label: 'A', enabled: true, age: 34, primaryIncome: 4000, secondaryIncome: 0 },
+      livingCosts: 1400,
+      renting: { nebenkostenPct: 25 },
+    };
+
+    beforeEach(async () => {
+      for (const row of STATED_LISTINGS) {
+        await db.execute(
+          `INSERT INTO listings (id, job_id, price, charges_included, charges, title) VALUES (?, 'job-rent', ?, ?, ?, ?)`,
+          [row.id, row.price, row.chargesIncluded, row.charges, row.id],
+        );
+      }
+    });
+
+    it('holds the rent plus the stated charges against the warm window', async () => {
+      const band = { buy: null, rent: { minExclusive: 0, max: 1120, chargesIncluded: { minExclusive: 0, max: 1400 } } };
+      expect(await idsFor(band)).toEqual([
+        'rent-at-ceiling',
+        'rent-cheap',
+        'st-at-ceiling',
+        'st-in',
+        'st-included',
+        'st-swallowing',
+        'st-unsaid',
+        'st-zero',
+      ]);
+    });
+
+    it('finds the fractional gap of the warm window with the charges added', async () => {
+      const band = {
+        buy: null,
+        rent: { minExclusive: 1120, max: 1280, chargesIncluded: { minExclusive: 1400, max: 1600 } },
+      };
+      expect(await idsFor(band)).toEqual(['rent-in-gap', 'rent-stretch', 'st-in-gap']);
+    });
+
+    it('agrees with the verdict chip for every rent, band by band', async () => {
+      const thresholds = rentThresholds(HOUSEHOLD);
+      const rents = await db.query(
+        `SELECT id, price, charges_included, charges FROM listings WHERE job_id = 'job-rent'`,
+      );
+
+      for (const band of ['affordable', 'stretch', 'unaffordable']) {
+        const expected = rents
+          .filter(
+            (row) =>
+              verdictForRent(row.price, thresholds, {
+                chargesIncluded: row.charges_included === 1,
+                chargesOnTop: statedChargesOnTop(row),
+              }) === band,
+          )
+          .map((row) => row.id)
+          .sort();
+        expect(await idsFor(affordabilityBandFor(band, HOUSEHOLD)), band).toEqual(expected);
+      }
     });
   });
 });

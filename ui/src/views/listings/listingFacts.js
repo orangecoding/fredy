@@ -179,7 +179,7 @@ function buildAffordability(row, ctx) {
   const { t, locale } = ctx;
   const { key, limit } = verdictExplanation(
     verdict,
-    { dealType: row.dealType, chargesIncluded: rentIncludesCharges(row) },
+    { dealType: row.dealType, chargesIncluded: rentIncludesCharges(row), chargesStated: row.chargesStated === true },
     ctx.financeThresholds,
   );
 
@@ -194,9 +194,10 @@ function buildAffordability(row, ctx) {
  * The figures on the rent card: what leaves the account each month, and how that rent comes about.
  *
  * A rent quoted cold reads as it always has - the listed cold rent, and Nebenkosten estimated on top
- * of it from the household's percentage. A rent quoted with the charges in it is the warm rent as
- * listed, and its Nebenkosten are whatever the advert states; where it states nothing the card says
- * so, rather than printing a cold rent it would have to invent.
+ * of it from the household's percentage, or the ones the advert states beside it where it does. A
+ * rent quoted with the charges in it is the warm rent as listed, and its Nebenkosten are whatever
+ * the advert states; where it states nothing the card says so, rather than printing a cold rent it
+ * would have to invent.
  *
  * @param {import('../../types/finance.js').RentAffordability} scored As the listing finance route returns it.
  * @param {{headroom: number}} budget
@@ -231,7 +232,9 @@ export function buildRentFacts(scored, budget, ctx) {
       emphasis: false,
       note: t(
         !included
-          ? 'listing.detail.rentNebenkostenNote'
+          ? scored.chargesStated === true
+            ? 'listing.detail.rentNebenkostenStated'
+            : 'listing.detail.rentNebenkostenNote'
           : scored.nebenkosten == null
             ? 'listing.detail.rentNebenkostenIncluded'
             : 'listing.detail.rentNebenkostenStated',
@@ -261,7 +264,9 @@ export function buildRentFacts(scored, budget, ctx) {
     facts,
     footnote: included
       ? t('listing.detail.rentFootnoteInclCharges')
-      : t('listing.detail.rentFootnote', { pct: String(Math.round(scored.nebenkostenPct ?? 0)) }),
+      : scored.chargesStated === true
+        ? t('listing.detail.rentFootnoteStatedCharges')
+        : t('listing.detail.rentFootnote', { pct: String(Math.round(scored.nebenkostenPct ?? 0)) }),
   };
 }
 

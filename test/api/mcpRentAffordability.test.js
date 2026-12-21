@@ -84,6 +84,17 @@ describe('normalizeRentAffordability', () => {
     expect(md).toContain('- **Charges (as stated):** 100 EUR');
     expect(md).toContain('- **Cold rent (listed rent minus stated charges):** 1.200 EUR');
   });
+
+  it('adds the Nebenkosten a cold rent states, and calls them stated rather than estimated', () => {
+    const md = answerFor({ id: 'ka', title: 'Altbau', price: 1000, charges_included: 0, charges: 160 });
+
+    expect(md).toContain('- **Cold rent (as listed):** 1.000 EUR');
+    expect(md).toContain('- **Nebenkosten (as stated):** 160 EUR');
+    expect(md).toContain('- **Warm rent:** 1.160 EUR');
+    expect(md).not.toContain('Nebenkosten estimate');
+    expect(md).not.toContain('percentage assumption');
+    expect(md).toContain('plus the Nebenkosten the listing states');
+  });
 });
 
 describe('calculate_financing for a rental', () => {

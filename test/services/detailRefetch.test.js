@@ -343,3 +343,45 @@ describe('refetchListingDetailsOnce', () => {
     expect(b.status).toBe('updated');
   });
 });
+
+/*
+ * The basis of a rent, as Kleinanzeigen reads it off the ad page (issue #563). Written as a pair, so
+ * a rent found to include its charges cannot keep charges stated on top of it.
+ */
+describe('refetchListingDetails and the basis of a rent', () => {
+  const basisFrom = (basis) => providerModule('testportal', async (listing) => ({ ...listing, ...basis }));
+
+  it('stores the basis a detail page stated, both columns together', async () => {
+    state.providers = [basisFrom({ chargesIncluded: false, charges: 160 })];
+
+    const result = await refetchListingDetails(row);
+
+    expect(result.status).toBe('updated');
+    expect(result.fields).toEqual({ charges_included: 0, charges: 160 });
+  });
+
+  it('clears stated charges when the rent turns out to include them', async () => {
+    state.providers = [basisFrom({ chargesIncluded: true })];
+
+    const result = await refetchListingDetails({ ...row, charges_included: 0, charges: 160 });
+
+    expect(result.fields).toEqual({ charges_included: 1, charges: null });
+  });
+
+  it('writes nothing for a basis that is already stored', async () => {
+    state.providers = [basisFrom({ chargesIncluded: false, charges: 160 })];
+
+    const result = await refetchListingDetails({ ...row, charges_included: 0, charges: 160 });
+
+    expect(result.status).toBe('unchanged');
+    expect(result.fields).toEqual({});
+  });
+
+  it('keeps the stored basis where the detail page says nothing about it', async () => {
+    state.providers = [basisFrom({ description: 'Ein langer Exposétext.' })];
+
+    const result = await refetchListingDetails({ ...row, charges_included: 1, charges: 90 });
+
+    expect(result.fields).toEqual({ description: 'Ein langer Exposétext.' });
+  });
+});

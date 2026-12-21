@@ -62,6 +62,14 @@ describe('verdictExplanation', () => {
     });
   });
 
+  // A cold rent the server added the advert's own charges to: also measured warm.
+  it('quotes the warm ceiling for a cold rent whose stated charges the server added', () => {
+    expect(verdictExplanation('affordable', { dealType: 'rent', chargesStated: true }, THRESHOLDS)).toEqual({
+      key: 'listings.rentStatedChargesAffordabilityTooltip.affordable',
+      limit: 1400,
+    });
+  });
+
   it('quotes the purchase ceiling for a purchase, whatever the flag says', () => {
     expect(verdictExplanation('affordable', { dealType: 'buy', chargesIncluded: true }, THRESHOLDS)).toEqual({
       key: 'listings.affordabilityTooltip.affordable',
@@ -78,7 +86,12 @@ describe('verdictExplanation', () => {
   // Built at runtime, so the locale suite cannot find these keys by reading the source.
   it('has an english sentence for every verdict on every basis', () => {
     for (const verdict of ['affordable', 'stretch', 'unaffordable']) {
-      for (const basis of [{ dealType: 'buy' }, { dealType: 'rent' }, { dealType: 'rent', chargesIncluded: true }]) {
+      for (const basis of [
+        { dealType: 'buy' },
+        { dealType: 'rent' },
+        { dealType: 'rent', chargesIncluded: true },
+        { dealType: 'rent', chargesStated: true },
+      ]) {
         const { key } = verdictExplanation(verdict, basis, THRESHOLDS);
         expect(english, `${verdict} on ${JSON.stringify(basis)}`).toHaveProperty([key]);
       }

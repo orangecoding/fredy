@@ -26,9 +26,17 @@ import './AffordabilityChip.less';
  * @param {'rent'|'buy'|null} [props.dealType] Deal type of the job, from the listings query.
  * @param {boolean} [props.chargesIncluded] Whether the rent was quoted with the running charges in it,
  *   which the server measured against the warm ceiling rather than the cold one.
+ * @param {boolean} [props.chargesStated] Whether the rent was quoted without them and the server added
+ *   the charges the advert states, which it measured against the warm ceiling too.
  * @param {string|null} [props.financeCountry] Whose rules the server judged the listing with.
  */
-export default function AffordabilityChip({ verdict, dealType, chargesIncluded = false, financeCountry = null }) {
+export default function AffordabilityChip({
+  verdict,
+  dealType,
+  chargesIncluded = false,
+  chargesStated = false,
+  financeCountry = null,
+}) {
   const t = useTranslation();
   const locale = useLocale();
   const { thresholds: calculatorThresholds, thresholdsByCountry } = useFinanceProfile();
@@ -41,7 +49,7 @@ export default function AffordabilityChip({ verdict, dealType, chargesIncluded =
 
   // A non-null verdict means the matching half of the profile exists, so the threshold quoted
   // in the tooltip is always there to read - the one the server measured this verdict against.
-  const { key, limit } = verdictExplanation(verdict, { dealType, chargesIncluded }, thresholds);
+  const { key, limit } = verdictExplanation(verdict, { dealType, chargesIncluded, chargesStated }, thresholds);
   const color = VERDICT_COLORS[verdict];
 
   return (

@@ -143,6 +143,19 @@ describe('buildObjectFacts', () => {
     expect(scored.affordability.helpText).toContain('1400 EUR');
   });
 
+  it('quotes the warm ceiling where the server added the charges the advert states', () => {
+    const scored = buildObjectFacts(
+      { ...full, affordabilityVerdict: 'affordable', chargesStated: true },
+      {
+        ...ctx,
+        financeThresholds: { rent: { affordableMaxRent: 1120, warmAffordable: 1400 } },
+        formatEuro: (value) => `${value} EUR`,
+      },
+    );
+    expect(scored.affordability.helpText).toContain('listings.rentStatedChargesAffordabilityTooltip.affordable');
+    expect(scored.affordability.helpText).toContain('1400 EUR');
+  });
+
   it('reads a purchase against the buy threshold rather than the rent one', () => {
     const scored = buildObjectFacts(
       { ...full, dealType: 'buy', affordabilityVerdict: 'stretch' },
@@ -214,6 +227,7 @@ describe('buildRentFacts', () => {
     nebenkostenPct: null,
   };
   const warmUnstated = { ...warmStated, coldRent: null, nebenkosten: null };
+  const coldStated = { ...cold, chargesStated: true, warmRent: 1160, nebenkosten: 160, nebenkostenPct: null };
 
   const rows = (scored) =>
     buildRentFacts(scored, budget, rentCtx).facts.map((fact) => [fact.label, fact.value, fact.note ?? null]);
@@ -242,6 +256,15 @@ describe('buildRentFacts', () => {
     expect(buildRentFacts(warmStated, budget, rentCtx).footnote).toBe('listing.detail.rentFootnoteInclCharges');
   });
 
+  it('reads a cold quote with the charges stated as the listed cold rent plus those charges', () => {
+    expect(rows(coldStated).slice(0, 3)).toEqual([
+      ['listing.detail.rentWarm', '1160 EUR', null],
+      ['listing.detail.rentCold', '1000 EUR', null],
+      ['listing.detail.rentNebenkosten', '160 EUR', 'listing.detail.rentNebenkostenStated'],
+    ]);
+    expect(buildRentFacts(coldStated, budget, rentCtx).footnote).toBe('listing.detail.rentFootnoteStatedCharges');
+  });
+
   it('says the charges are in the rent where the advert does not state them, and invents no cold rent', () => {
     const labels = rows(warmUnstated).map(([label]) => label);
     expect(labels).not.toContain('listing.detail.rentCold');
@@ -254,7 +277,7 @@ describe('buildRentFacts', () => {
   });
 
   it('gives every row a key of its own', () => {
-    for (const scored of [cold, warmStated, warmUnstated]) {
+    for (const scored of [cold, coldStated, warmStated, warmUnstated]) {
       const ids = buildRentFacts(scored, budget, rentCtx).facts.map((fact) => fact.id);
       expect(new Set(ids).size).toBe(ids.length);
     }
@@ -263,7 +286,7 @@ describe('buildRentFacts', () => {
   // The echo translator makes every key visible here, including the ones picked by a condition that
   // the locale suite cannot see in the source.
   it('has every label, note and footnote in english', () => {
-    for (const scored of [cold, warmStated, warmUnstated]) {
+    for (const scored of [cold, coldStated, warmStated, warmUnstated]) {
       const { facts, footnote } = buildRentFacts(scored, budget, rentCtx);
       const keys = [...facts.flatMap((fact) => [fact.label, fact.note]), footnote]
         .filter(Boolean)

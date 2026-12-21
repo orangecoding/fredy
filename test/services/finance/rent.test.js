@@ -12,6 +12,7 @@ import {
   verdictForRent,
   verdictForListing,
   scoreRentListing,
+  statedChargesOnTop,
   thresholdsFor,
   warmRent,
 } from '../../../lib/services/finance/affordability.js';
@@ -264,32 +265,125 @@ describe('scoreRentListing on a rent quoted with the charges', () => {
     expect(scored.warmRent).toBe(1300);
   });
 
-  // Unchanged on purpose: the listings filter and the chips hold those rows against the cold
-  // ceilings, which assume the surcharge, and the detail card has to agree with them.
-  it('keeps a rent without the charges on the surcharge, even where the advert states them', () => {
+  it('reports no stated charges on a rent quoted with them', () => {
+    const scored = scoreRentListing({ id: 'cc', price: 1300, charges_included: 1, charges: 100 }, rentHousehold());
+    expect(scored.chargesStated).toBe(false);
+  });
+
+  it('agrees with the verdict chip on every basis, at every price', () => {
+    const profile = rentHousehold();
+    const thresholds = rentThresholds(profile);
+    for (const price of [500, 1120, 1120.5, 1280, 1300, 1399.99, 1400, 1400.01, 1600, 1600.01, 3000]) {
+      for (const chargesIncluded of [1, 0, null]) {
+        for (const charges of [null, 0, 80, 280, price]) {
+          const listing = { id: 'x', price, charges_included: chargesIncluded, charges };
+          const scored = scoreRentListing(listing, profile);
+          expect(scored.verdict, `${price} with charges_included=${chargesIncluded}, charges=${charges}`).toBe(
+            verdictForRent(price, thresholds, {
+              chargesIncluded: chargesIncluded === 1,
+              chargesOnTop: statedChargesOnTop(listing),
+            }),
+          );
+        }
+      }
+    }
+  });
+});
+
+/*
+ * A rent quoted cold whose advert states the charges beside it (Kleinanzeigen's Nebenkosten and
+ * Heizkosten, issue #563). Its warm rent is known, so the household's Nebenkosten percentage has no
+ * business in it.
+ */
+describe('statedChargesOnTop', () => {
+  it('reads the charges stated beside a rent quoted without them', () => {
+    expect(statedChargesOnTop({ price: 1000, charges_included: 0, charges: 160 })).toBe(160);
+    expect(statedChargesOnTop({ price: 1000, charges_included: null, charges: 160 })).toBe(160);
+    expect(statedChargesOnTop({ price: 1000, charges: '160' })).toBe(160);
+  });
+
+  it('has none for a rent quoted with the charges in it', () => {
+    expect(statedChargesOnTop({ price: 1000, charges_included: 1, charges: 160 })).toBeNull();
+  });
+
+  // A 0 on a cold rent is an empty field far more often than free heating and water.
+  it('reads a stated 0 as nothing stated', () => {
+    expect(statedChargesOnTop({ price: 1000, charges_included: 0, charges: 0 })).toBeNull();
+  });
+
+  it('has none where the advert states none, or a figure that swallows the rent', () => {
+    expect(statedChargesOnTop({ price: 1000, charges_included: 0, charges: null })).toBeNull();
+    expect(statedChargesOnTop({ price: 1000, charges_included: 0 })).toBeNull();
+    expect(statedChargesOnTop({ price: 1000, charges_included: 0, charges: 1000 })).toBeNull();
+    expect(statedChargesOnTop({ price: 1000, charges_included: 0, charges: -5 })).toBeNull();
+    expect(statedChargesOnTop({ price: null, charges_included: 0, charges: 100 })).toBeNull();
+    expect(statedChargesOnTop(null)).toBeNull();
+  });
+});
+
+describe('scoreRentListing on a rent quoted cold with the charges stated', () => {
+  it('adds the stated charges in place of the surcharge', () => {
     for (const chargesIncluded of [0, null]) {
       const scored = scoreRentListing(
-        { id: 'hc', price: 1000, charges_included: chargesIncluded, charges: 50 },
+        { id: 'hc', price: 1000, charges_included: chargesIncluded, charges: 160 },
         rentHousehold(),
       );
       expect(scored.chargesIncluded).toBe(false);
+      expect(scored.chargesStated).toBe(true);
       expect(scored.coldRent).toBe(1000);
+      expect(scored.warmRent).toBe(1160);
+      expect(scored.monthlyPayment).toBe(1160);
+      expect(scored.nebenkosten).toBe(160);
+      // No surcharge went into it, so none is reported.
+      expect(scored.nebenkostenPct).toBeNull();
+      expect(scored.remainingAfterRent).toBe(1440); // 2600 disposable - 1160 warm
+      expect(scored.verdict).toBe('affordable');
+    }
+  });
+
+  // The case of the issue: 1150 cold with 120 Nebenkosten is 1270 warm, inside the 1400 ceiling,
+  // where the 25 % guess made it 1437.50 and a stretch.
+  it('can turn a verdict the percentage got wrong', () => {
+    const profile = rentHousehold();
+    expect(scoreRentListing({ id: 'g', price: 1150 }, profile).verdict).toBe('stretch');
+    expect(scoreRentListing({ id: 's', price: 1150, charges_included: 0, charges: 120 }, profile).verdict).toBe(
+      'affordable',
+    );
+  });
+
+  it('keeps the surcharge where the advert states nothing usable', () => {
+    for (const charges of [null, 0, 1000]) {
+      const scored = scoreRentListing({ id: 'n', price: 1000, charges_included: 0, charges }, rentHousehold());
+      expect(scored.chargesStated, `charges=${charges}`).toBe(false);
       expect(scored.warmRent).toBeCloseTo(1250, 5);
       expect(scored.nebenkosten).toBeCloseTo(250, 5);
       expect(scored.nebenkostenPct).toBe(25);
     }
   });
+});
 
-  it('agrees with the verdict chip on either basis, at every price', () => {
-    const profile = rentHousehold();
-    const thresholds = rentThresholds(profile);
-    for (const price of [500, 1120, 1120.5, 1280, 1300, 1399.99, 1400, 1400.01, 1600, 1600.01, 3000]) {
-      for (const chargesIncluded of [1, 0, null]) {
-        const scored = scoreRentListing({ id: 'x', price, charges_included: chargesIncluded }, profile);
-        expect(scored.verdict, `${price} with charges_included=${chargesIncluded}`).toBe(
-          verdictForRent(price, thresholds, { chargesIncluded: chargesIncluded === 1 }),
-        );
-      }
-    }
+describe('verdictForRent on a rent quoted cold with the charges stated', () => {
+  // The rent household: 1400 warm is the affordable ceiling, 1600 warm the stretch one.
+  const thresholds = rentThresholds(rentHousehold());
+
+  it('holds the rent plus the charges against the warm ceilings', () => {
+    expect(verdictForRent(1150, thresholds, { chargesOnTop: 120 })).toBe('affordable');
+    expect(verdictForRent(1200, thresholds, { chargesOnTop: 200 })).toBe('affordable');
+    expect(verdictForRent(1200, thresholds, { chargesOnTop: 200.01 })).toBe('stretch');
+    expect(verdictForRent(1400, thresholds, { chargesOnTop: 200 })).toBe('stretch');
+    expect(verdictForRent(1400, thresholds, { chargesOnTop: 201 })).toBe('unaffordable');
+  });
+
+  it('adds nothing to a rent quoted with the charges in it', () => {
+    expect(verdictForRent(1300, thresholds, { chargesIncluded: true, chargesOnTop: 200 })).toBe('affordable');
+  });
+
+  it('stays on the cold ceilings without charges to add', () => {
+    expect(verdictForRent(1150, thresholds, { chargesOnTop: null })).toBe('stretch');
+    expect(verdictForRent(1150, thresholds, { chargesOnTop: 0 })).toBe('stretch');
+  });
+
+  it('is passed on by verdictForListing', () => {
+    expect(verdictForListing(1150, 'rent', thresholdsFor(rentHousehold()), { chargesOnTop: 120 })).toBe('affordable');
   });
 });
