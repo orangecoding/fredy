@@ -29,4 +29,10 @@ describe('#slugify', () => {
     expect(slugify(null)).toBe('');
     expect(slugify(' - ')).toBe('');
   });
+
+  it('spells ß out as ss instead of dropping it into a dash', () => {
+    expect(slugify('Straße')).toBe('strasse');
+    expect(slugify('Groß-Gerau')).toBe('gross-gerau');
+    expect(slugify('Weißwasser')).toBe('weisswasser');
+  });
 });
