@@ -137,15 +137,35 @@ describe('services/listings/listingActiveTester', () => {
       expect(fetchMock).toHaveBeenCalledTimes(3);
     });
 
-    it('takes the provider’s reading, and hands it the resolved target', async () => {
+    it('reports gone when the provider reads the target that way, and hands it the resolved target', async () => {
       const checkIfListingIsActive = await loadTester();
-      const readRedirect = vi.fn().mockReturnValueOnce(0).mockReturnValueOnce(1);
+      const readRedirect = vi.fn().mockReturnValue(0);
       fetchMock.mockResolvedValue(response(301, { location: '/suche' }));
 
       await expect(checkIfListingIsActive(LINK, null, readRedirect)).resolves.toBe(0);
-      await expect(checkIfListingIsActive(LINK, null, readRedirect)).resolves.toBe(1);
-      expect(fetchMock).toHaveBeenCalledTimes(2);
-      expect(readRedirect.mock.calls[0][0].href).toBe('https://www.immowelt.de/suche');
+      expect(readRedirect.mock.calls[0].map(String)).toEqual(['https://www.immowelt.de/suche', LINK]);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      [200, 1],
+      [410, 0],
+    ])('asks the new address of a listing that moved, which answers %i', async (status, expected) => {
+      const checkIfListingIsActive = await loadTester();
+      fetchMock
+        .mockResolvedValueOnce(response(308, { location: '/expose/neuer-titel-1' }))
+        .mockResolvedValueOnce(response(status));
+
+      await expect(checkIfListingIsActive(LINK, null, () => 1)).resolves.toBe(expected);
+      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([LINK, 'https://www.immowelt.de/expose/neuer-titel-1']);
+    });
+
+    it('gives up on a listing that redirects in circles', async () => {
+      const checkIfListingIsActive = await loadTester();
+      fetchMock.mockResolvedValue(response(301, { location: LINK }));
+
+      await expect(checkIfListingIsActive(LINK, null, () => 1)).resolves.toBe(-1);
+      expect(fetchMock.mock.calls.length).toBeLessThan(10);
     });
 
     it('stays without an answer when the provider cannot tell either, or there is no usable target', async () => {
@@ -163,13 +183,55 @@ describe('services/listings/listingActiveTester', () => {
       expect(readRedirect).not.toHaveBeenCalled();
     });
 
-    it('does not ask about a temporary redirect', async () => {
+    it('reads a 308 like a 301', async () => {
       const checkIfListingIsActive = await loadTester();
-      const readRedirect = vi.fn().mockReturnValue(0);
-      fetchMock.mockResolvedValue(response(302, { location: '/suche' }));
+      fetchMock.mockResolvedValue(response(308, { location: '/suche' }));
 
-      await expect(checkIfListingIsActive(LINK, null, readRedirect)).resolves.toBe(-1);
-      expect(readRedirect).not.toHaveBeenCalled();
+      await expect(checkIfListingIsActive(LINK, null, () => 0)).resolves.toBe(0);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('follows a temporary redirect, but never takes one for the end of a listing', async () => {
+      const checkIfListingIsActive = await loadTester();
+      fetchMock
+        .mockResolvedValueOnce(response(302, { location: '/expose/schoene-wohnung-1' }))
+        .mockResolvedValueOnce(response(200));
+      await expect(checkIfListingIsActive(LINK, null, () => 1)).resolves.toBe(1);
+
+      fetchMock.mockResolvedValue(response(302, { location: '/suche' }));
+      await expect(checkIfListingIsActive(LINK, null, () => 0)).resolves.toBe(-1);
+    });
+  });
+
+  describe('readAdRedirect()', () => {
+    const SOURCE = new URL('https://www.portal.de/expose/1');
+
+    /** @returns {Promise<(target: string) => number>} */
+    async function loadReader() {
+      vi.resetModules();
+      const { readAdRedirect } = await import(root + '/lib/services/listings/listingActiveTester.js');
+      const read = readAdRedirect({
+        adId: (url) => /\/expose\/(?:.*-)?(\d+)$/.exec(url.pathname)?.[1],
+        isGone: (url) => url.pathname === '/suche',
+      });
+      return (target) => read(new URL(target), SOURCE);
+    }
+
+    it('recognises the same ad under a new address, with or without www', async () => {
+      const read = await loadReader();
+      expect(read('https://www.portal.de/expose/schoene-wohnung-1')).toBe(1);
+      expect(read('https://portal.de/expose/1')).toBe(1);
+    });
+
+    it('answers gone for the page the portal sends deleted ads to', async () => {
+      expect((await loadReader())('https://www.portal.de/suche')).toBe(0);
+    });
+
+    it('gives no answer for another ad, an unknown page or another host', async () => {
+      const read = await loadReader();
+      expect(read('https://www.portal.de/expose/2')).toBe(-1);
+      expect(read('https://www.portal.de/login')).toBe(-1);
+      expect(read('https://www.example.org/suche')).toBe(-1);
     });
   });
 

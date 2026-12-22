@@ -47,9 +47,11 @@ describe('#kleinanzeigen activityProbe()', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('reports an ad redirected to its own new address as online', async () => {
+  it('follows an ad to its own new address', async () => {
     const activityProbe = await loadProbe();
-    fetchMock.mockResolvedValue(redirect('/s-anzeige/schoene-wohnung/2500000000-203-3331'));
+    fetchMock
+      .mockResolvedValueOnce(redirect('/s-anzeige/schoene-wohnung/2500000000-203-3331'))
+      .mockResolvedValueOnce(redirect(null, 200));
 
     await expect(activityProbe(LINK)).resolves.toBe(1);
   });

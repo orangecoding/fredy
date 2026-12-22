@@ -206,6 +206,9 @@ epoch milliseconds and the sentence the website prints under them - `{"value": 1
 and `lastDeactivationDate` alongside. One request per *new* listing is what a run costs: the
 pipeline enriches only what it has not stored yet.
 
+An advert that was taken down answers 404 with `"message": "ad not found"`, one that is online says
+`"state": "active"`. The alive check reads these two.
+
 `address` is the line the website prints on a card - "Bilocale in Via Tito Vignoli s.n.c,
 Lorenteggio, Milano" - so an advert read through the api and the same advert scraped off a page
 describe themselves in the same words.

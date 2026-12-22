@@ -7,6 +7,7 @@ import { expect, vi } from 'vitest';
 import { providerConfig } from '../utils.js';
 import * as provider from '../../lib/provider/inberlinwohnen.js';
 import { buildHash } from '../../lib/utils.js';
+import { PROBE_RATE_LIMITED } from '../../lib/services/listings/activeProbeBackoff.js';
 
 /** Run-scoped provider config, built per test via createConfig(). */
 let runConfig;
@@ -272,6 +273,55 @@ describe('#inberlinwohnen internals()', () => {
         expect(fetchMock).toHaveBeenCalledTimes(6);
       } finally {
         globalThis.fetch = originalFetch;
+      }
+    });
+
+    // Where the housing companies send a rented flat, as answered on 2026-12-22. All of them end at a 200.
+    it.each([
+      ['https://www.degewo.de/de/properties/W1.html', '/immosuche/404'],
+      ['https://www.howoge.de/immobiliensuche/wohnungssuche/detail/1.html', '/404-wohnungssuche.html'],
+      ['https://www.gewobag.de/fuer-mietinteressentinnen/mietangebote/1', '/mietangebot-nicht-gefunden/'],
+    ])('should report %s redirected to %s as gone', async (link, location) => {
+      vi.stubGlobal(
+        'fetch',
+        vi
+          .fn()
+          .mockResolvedValueOnce({ status: 302, headers: new Headers({ location }) })
+          .mockResolvedValue({ status: 200 }),
+      );
+      try {
+        await expect(runConfig.activityProbe(link)).resolves.toBe(0);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('should give no answer for the error page of STADT UND LAND, which also covers an outage', async () => {
+      const page = (text) => ({ status: 200, text: async () => text });
+      const link = 'https://www.stadtundland.de/wohnungssuche/1001%2F6168%2F00071';
+      vi.stubGlobal(
+        'fetch',
+        vi
+          .fn()
+          .mockResolvedValueOnce(
+            page('Leider können wir Ihnen zur Zeit keine Details zu diesem Inserat anzeigen. Bitte versuchen Sie es'),
+          )
+          .mockResolvedValueOnce(page('<h1>3 Zimmer / 56,22 m²</h1>')),
+      );
+      try {
+        await expect(runConfig.activityProbe(link)).resolves.toBe(-1);
+        await expect(runConfig.activityProbe(link)).resolves.toBe(1);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('should report a 429 as a rate limit', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ status: 429 }));
+      try {
+        await expect(runConfig.activityProbe('https://www.degewo.de/busy')).resolves.toBe(PROBE_RATE_LIMITED);
+      } finally {
+        vi.unstubAllGlobals();
       }
     });
   });

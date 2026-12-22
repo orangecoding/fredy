@@ -5,13 +5,14 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { probePageInBrowser } from '../../../lib/services/extractor/browserPageProbe.js';
+import { PROBE_RATE_LIMITED } from '../../../lib/services/listings/activeProbeBackoff.js';
 
 /**
  * A browser whose one page answers `status` and ends up on `finalUrl`.
  *
- * @param {{status?: number, finalUrl?: string, title?: string, throws?: boolean}} answer
+ * @param {{status?: number, finalUrl?: string, title?: string, html?: string, throws?: boolean}} answer
  */
-function browserAnswering({ status = 200, finalUrl, title = 'Advert', throws = false }) {
+function browserAnswering({ status = 200, finalUrl, title = 'Advert', html = '', throws = false }) {
   const page = {
     goto: vi.fn(async (url) => {
       if (throws) throw new Error('Navigation timeout');
@@ -20,6 +21,7 @@ function browserAnswering({ status = 200, finalUrl, title = 'Advert', throws = f
     }),
     url: () => page.current,
     title: async () => title,
+    content: vi.fn(async () => html),
     close: vi.fn(async () => {}),
   };
   return { browser: { newPage: async () => page }, page };
@@ -43,6 +45,21 @@ describe('services/extractor/browserPageProbe', () => {
   it('answers gone when the portal redirects the advert to a search', async () => {
     const { browser } = browserAnswering({ finalUrl: 'https://www.pararius.nl/huurwoningen/amsterdam' });
     expect(await probePageInBrowser(LINK, browser, { isAdvert: samePath })).toBe(0);
+  });
+
+  it('answers gone when the page itself says so', async () => {
+    const isGone = ({ title, html }) => title.startsWith('Verkauft') || html.includes('wurde archiviert');
+    const probe = (answer) =>
+      probePageInBrowser(LINK, browserAnswering(answer).browser, { isAdvert: samePath, isGone });
+
+    expect(await probe({ title: 'Verkauft: Wohnung' })).toBe(0);
+    expect(await probe({ html: '<p>Die Immobilie wurde archiviert</p>' })).toBe(0);
+    expect(await probe({ html: '<p>Schöne Wohnung</p>' })).toBe(1);
+  });
+
+  it('reports a 429 as a rate limit, so the host is left alone for the run', async () => {
+    const { browser } = browserAnswering({ status: 429 });
+    expect(await probePageInBrowser(LINK, browser, { isAdvert: samePath })).toBe(PROBE_RATE_LIMITED);
   });
 
   it('answers "no answer" for a wall, whether it comes as a 403 or as a 200', async () => {

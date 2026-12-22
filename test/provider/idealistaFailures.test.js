@@ -9,6 +9,7 @@ import { call, forgetToken, resetPacing } from '../../lib/services/idealista/mob
 import { resetSearchMemory } from '../../lib/services/idealista/search.js';
 import { PORTALS } from '../../lib/services/idealista/portal.js';
 import { fetchSearchHtml } from '../../lib/services/idealista/idealistaSearch.js';
+import { PROBE_RATE_LIMITED } from '../../lib/services/listings/activeProbeBackoff.js';
 
 vi.mock('../../lib/services/idealista/device-id.js', () => ({ idealistaDeviceId: async () => '0123456789abcdef' }));
 vi.mock('../../lib/services/idealista/idealistaSearch.js', () => ({ fetchSearchHtml: vi.fn() }));
@@ -209,5 +210,48 @@ describe('Idealista token endpoint backoff', () => {
     await refusal;
     await expect(call(IT, '/api/3.5/it/search')).rejects.toThrow(/silent/);
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('Idealista activityProbe()', () => {
+  const LINK = 'https://www.idealista.it/immobile/36635562/';
+
+  /**
+   * @param {() => Response|Promise<Response>} detail
+   * @param {string} [link]
+   */
+  async function probe(detail, link = LINK) {
+    const fetchMock = vi.fn(async (url) =>
+      String(url).includes('/oauth/token') ? json({ access_token: 'token', expires_in: 3600 }) : detail(),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const answer = config.activityProbe(link);
+    await vi.runAllTimersAsync();
+    return { answer: await answer, fetchMock };
+  }
+
+  it.each([
+    ['online', () => json({ adid: 36635562, state: 'active' }), 1],
+    ['gone', () => new Response('{"message":"ad not found","httpStatus":404}', { status: 404 }), 0],
+    ['no answer when the endpoint itself is missing', () => new Response('Not Found', { status: 404 }), -1],
+    ['no answer on an error', () => new Response('', { status: 500 }), -1],
+    ['a rate limit', () => new Response('', { status: 429 }), PROBE_RATE_LIMITED],
+  ])('answers %s', async (_, detail, expected) => {
+    const { answer, fetchMock } = await probe(detail);
+    expect(answer).toBe(expected);
+    expect(String(fetchMock.mock.calls.at(-1)[0])).toContain('/api/3/it/detail/36635562');
+  });
+
+  it('counts the silence after a rate limit as a rate limit too, not as failed probes', async () => {
+    await probe(() => new Response('', { status: 429 }));
+    const answer = config.activityProbe(LINK);
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(answer).resolves.toBe(PROBE_RATE_LIMITED);
+  });
+
+  it('asks nothing for a link of another site', async () => {
+    const { answer, fetchMock } = await probe(() => json({}), 'https://www.example.org/immobile/36635562/');
+    expect(answer).toBe(-1);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

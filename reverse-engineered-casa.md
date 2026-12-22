@@ -12,6 +12,7 @@ api answers is in `lib/services/casa/`.
 | Host                   | Serves                                                                         | Protected |
 | ---------------------- | ------------------------------------------------------------------------------ | --------- |
 | `esapi.casa.it`        | the search: `POST /listings/v2/search`, and `/listings/v2/search_map` for pins | no        |
+|                        | one advert: `GET /listings/v2/<listing_id>`                                    | no        |
 | `smartsuggest.casa.it` | place lookup by name                                                           | no        |
 | `api-lh.casa.it`       | the location hierarchy: zones of a town, reverse geocoding                     | no        |
 | `images-1.casa.it`     | the photos                                                                     | no        |
@@ -19,6 +20,9 @@ api answers is in `lib/services/casa/`.
 
 The static assets under `www.casa.it/portal-srp/` are reachable without clearing the wall, which is
 where the filter table below comes from.
+
+An advert that is gone answers 404 with `"info": "Property <listing_id> not found"`, which is what the
+alive check reads. An unknown path under the same host answers 404 too, with a bare `"Not Found"`.
 
 ## The search
 
