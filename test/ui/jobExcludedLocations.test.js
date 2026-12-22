@@ -52,7 +52,6 @@ vi.mock('@douyinfe/semi-ui-19', () => ({
   Input: function Input() {},
   Switch: function Switch() {},
   Button: function Button() {},
-  TagInput: function TagInput() {},
   Select: { Option: function Option() {} },
   Banner: function Banner() {},
   Collapse: { Panel: function Panel() {} },
@@ -105,6 +104,9 @@ vi.mock('../../ui/src/views/jobs/mutation/components/areaFilter/AreaFilter', () 
 }));
 vi.mock('../../ui/src/views/jobs/mutation/components/CommuteFilter.jsx', () => ({
   default: function CommuteFilter() {},
+}));
+vi.mock('../../ui/src/views/jobs/mutation/components/WordListInput.jsx', () => ({
+  default: function WordListInput() {},
 }));
 
 const { default: JobMutation } = await import('../../ui/src/views/jobs/mutation/JobMutation.jsx');
@@ -173,10 +175,10 @@ describe('excluded locations belong to the job form', () => {
     );
   });
 
-  it('saves a new job with the exclusions entered in its TagInput', async () => {
+  it('saves a new job with the exclusions entered in its WordListInput', async () => {
     const source = resolveJobFormSource({ jobs: [] });
     const form = render(source);
-    expect(form.locations?.type.name).toBe('TagInput');
+    expect(form.locations?.type.name).toBe('WordListInput');
     form.locations.props.onChange(['Neukölln']);
     expect(render(source).saveBar.props.dirty).toBe(true);
     expect(loadDraft(source.draftId).excludedLocations).toEqual(['Neukölln']);

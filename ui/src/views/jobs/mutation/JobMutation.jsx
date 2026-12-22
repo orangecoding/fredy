@@ -14,6 +14,7 @@ import AreaFilter from './components/areaFilter/AreaFilter';
 import CommuteFilter from './components/CommuteFilter.jsx';
 import MarketFilter from './components/MarketFilter.jsx';
 import PagingSettings from './components/PagingSettings.jsx';
+import WordListInput from './components/WordListInput.jsx';
 import { toPriceChangeThreshold } from '../../../services/jobs/marketFilter.js';
 import Headline from '../../../components/headline/Headline';
 import SettingsEmptyState from '../../../components/settingsShell/SettingsEmptyState';
@@ -26,7 +27,7 @@ import { useUnsavedWarning } from '../../../hooks/useUnsavedWarning.js';
 import { useActions, useSelector } from '../../../services/state/store';
 import { xhrPost, errorMessage } from '../../../services/xhr';
 import { useNavigate, useParams, useLocation } from 'react-router';
-import { Input, Switch, Button, TagInput, Toast, Select, Banner, Collapse } from '@douyinfe/semi-ui-19';
+import { Input, Switch, Button, Toast, Select, Banner, Collapse } from '@douyinfe/semi-ui-19';
 import './JobMutation.less';
 import { SegmentPart } from '../../../components/segment/SegmentPart';
 import { loadDraft, saveDraft, clearDraft, hasContent } from '../../../services/jobs/jobDraft.js';
@@ -891,10 +892,10 @@ function JobMutator({ source }) {
               helpText={t('jobs.mutation.blacklistHelp')}
               helpMode="popover"
             >
-              <TagInput
+              <WordListInput
                 value={blacklist || []}
                 placeholder={t('jobs.mutation.blacklistPlaceholder')}
-                onChange={(v) => setBlacklist([...v])}
+                onChange={setBlacklist}
               />
             </SegmentPart>
 
@@ -903,11 +904,11 @@ function JobMutator({ source }) {
               helpText={t('jobs.mutation.excludedLocationsHelp')}
               helpMode="popover"
             >
-              <TagInput
+              <WordListInput
                 aria-label={t('jobs.mutation.excludedLocations')}
                 value={excludedLocations}
                 placeholder={t('jobs.mutation.excludedLocationsPlaceholder')}
-                onChange={(value) => setExcludedLocations([...value])}
+                onChange={setExcludedLocations}
               />
             </SegmentPart>
 
