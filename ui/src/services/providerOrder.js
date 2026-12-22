@@ -59,6 +59,7 @@ export const PROVIDER_SIZE_ORDER = [
   'inberlinwohnen',
   'schwarzesbrett',
   'zvgPortal',
+  'versteigerungspool',
   // Austria
   'willhaben',
   'immoscoutAt',

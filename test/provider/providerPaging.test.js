@@ -128,6 +128,13 @@ const PAGES = [
     'https://kamernet.nl/huren/kamer-amsterdam?pageNo=2&sort=1',
     'https://kamernet.nl/huren/kamer-amsterdam?pageNo=3&sort=1',
   ],
+  [
+    'versteigerungspool',
+    'https://versteigerungspool.de/suche/zwangsversteigerungen.0/Freiburg?page=4&price=850000',
+    'https://versteigerungspool.de/suche/zwangsversteigerungen.0/Freiburg?price=850000',
+    'https://versteigerungspool.de/suche/zwangsversteigerungen.0/Freiburg?page=2&price=850000',
+    'https://versteigerungspool.de/suche/zwangsversteigerungen.0/Freiburg?page=3&price=850000',
+  ],
 ];
 
 describe('provider paging', () => {

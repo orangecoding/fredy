@@ -31,6 +31,7 @@ const SUPPORTED = [
   'sparkasse',
   'tecnocasa',
   'tecnorete',
+  'versteigerungspool',
   'wgGesucht',
 ];
 
