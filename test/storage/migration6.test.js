@@ -6,10 +6,13 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
 
-const utilsPath = new URL('../../lib/utils.js', import.meta.url).pathname;
+// Decoded, not `.pathname`: in a checkout whose path has a space that one says `%20`, the mock below
+// then matches no module, and the migration runs on the real conf/config.json.
+const utilsPath = fileURLToPath(new URL('../../lib/utils.js', import.meta.url));
 const migrationPath = '../../lib/services/storage/migrations/sql/6.settings.js';
 
 let dir;

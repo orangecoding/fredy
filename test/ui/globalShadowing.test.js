@@ -6,6 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /**
  * No module may import something under the name of a global constructor.
@@ -42,7 +43,7 @@ const SHADOWED_GLOBALS = new Set([
   'WeakSet',
 ]);
 
-const UI_SOURCE = new URL('../../ui/src', import.meta.url).pathname;
+const UI_SOURCE = fileURLToPath(new URL('../../ui/src', import.meta.url));
 
 /**
  * Every JavaScript and JSX file under `ui/src`.
