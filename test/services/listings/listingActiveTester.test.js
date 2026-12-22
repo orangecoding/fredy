@@ -38,10 +38,11 @@ async function loadTester() {
  * @param {object} [options]
  * @param {string} [options.retryAfter] Value of the `Retry-After` header.
  * @param {string} [options.body] Response body, for the `checkForText` path.
+ * @param {string} [options.location] Value of the `Location` header, for the `readRedirect` path.
  */
-const response = (status, { retryAfter = null, body = '' } = {}) => ({
+const response = (status, { retryAfter = null, body = '', location = null } = {}) => ({
   status,
-  headers: { get: (name) => (name.toLowerCase() === 'retry-after' ? retryAfter : null) },
+  headers: { get: (name) => ({ 'retry-after': retryAfter, location })[name.toLowerCase()] ?? null },
   text: async () => body,
 });
 
@@ -124,6 +125,51 @@ describe('services/listings/listingActiveTester', () => {
 
       await expect(checkIfListingIsActive(LINK)).resolves.toBe(1);
       expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('permanent redirects', () => {
+    it('gives no answer for a redirect the provider does not read', async () => {
+      const checkIfListingIsActive = await loadTester();
+      fetchMock.mockResolvedValue(response(301, { location: '/suche' }));
+
+      await expect(checkIfListingIsActive(LINK)).resolves.toBe(-1);
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+
+    it('takes the provider’s reading, and hands it the resolved target', async () => {
+      const checkIfListingIsActive = await loadTester();
+      const readRedirect = vi.fn().mockReturnValueOnce(0).mockReturnValueOnce(1);
+      fetchMock.mockResolvedValue(response(301, { location: '/suche' }));
+
+      await expect(checkIfListingIsActive(LINK, null, readRedirect)).resolves.toBe(0);
+      await expect(checkIfListingIsActive(LINK, null, readRedirect)).resolves.toBe(1);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(readRedirect.mock.calls[0][0].href).toBe('https://www.immowelt.de/suche');
+    });
+
+    it('stays without an answer when the provider cannot tell either, or there is no usable target', async () => {
+      const checkIfListingIsActive = await loadTester();
+      const readRedirect = vi.fn().mockReturnValue(-1);
+
+      fetchMock.mockResolvedValue(response(301, { location: '/login' }));
+      await expect(checkIfListingIsActive(LINK, null, readRedirect)).resolves.toBe(-1);
+
+      readRedirect.mockClear();
+      fetchMock.mockResolvedValue(response(301));
+      await expect(checkIfListingIsActive(LINK, null, readRedirect)).resolves.toBe(-1);
+      fetchMock.mockResolvedValue(response(301, { location: 'http://' }));
+      await expect(checkIfListingIsActive(LINK, null, readRedirect)).resolves.toBe(-1);
+      expect(readRedirect).not.toHaveBeenCalled();
+    });
+
+    it('does not ask about a temporary redirect', async () => {
+      const checkIfListingIsActive = await loadTester();
+      const readRedirect = vi.fn().mockReturnValue(0);
+      fetchMock.mockResolvedValue(response(302, { location: '/suche' }));
+
+      await expect(checkIfListingIsActive(LINK, null, readRedirect)).resolves.toBe(-1);
+      expect(readRedirect).not.toHaveBeenCalled();
     });
   });
 
