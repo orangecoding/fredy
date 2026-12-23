@@ -39,7 +39,7 @@ describe('api/routes/dashboardRouter.js', () => {
       },
     }));
     vi.doMock(settingsStoragePath, () => ({
-      getSettings: async () => ({ interval: 30 }),
+      getSettings: async () => ({ interval: 30, ...state.settings }),
     }));
     vi.doMock(securityPath, () => ({
       isAdmin: () => state.admin,
@@ -70,6 +70,7 @@ describe('api/routes/dashboardRouter.js', () => {
   });
 
   afterEach(async () => {
+    vi.useRealTimers();
     if (app) await app.close();
     app = null;
   });
@@ -87,6 +88,16 @@ describe('api/routes/dashboardRouter.js', () => {
     const body = res.json();
     expect(body.general.lastRun).toBe(5000);
     expect(body.general.nextRun).toBe(5000 + 30 * 60000);
+  });
+
+  it('promises no run outside of the working hours', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-06-10T23:30:00Z') });
+    state.settings = { workingHours: { from: '07:00', to: '23:00', timeZone: 'UTC' } };
+    state.jobs = [{ id: 'a', userId: 'u1', shared_with_user: [], lastRunAt: Date.parse('2026-06-10T22:45:00Z') }];
+    app = await buildApp();
+
+    const res = await app.inject({ method: 'GET', url: '/api/dashboard/' });
+    expect(res.json().general.nextRun).toBe(Date.parse('2026-06-11T07:15:00Z'));
   });
 
   it('includes shared jobs in the lastRun calculation', async () => {

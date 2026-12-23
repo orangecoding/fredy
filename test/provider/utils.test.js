@@ -3,7 +3,13 @@
  * Licensed under Apache-2.0 with Commons Clause and Attribution/Naming Clause
  */
 
-import { isOneOf, duringWorkingHoursOrNotSet, isValidTimeZone, getProcessTimeZone } from '../../lib/utils.js';
+import {
+  isOneOf,
+  duringWorkingHoursOrNotSet,
+  nextRunAfter,
+  isValidTimeZone,
+  getProcessTimeZone,
+} from '../../lib/utils.js';
 import assert from 'assert';
 import { expect } from 'vitest';
 
@@ -62,6 +68,48 @@ describe('utils', () => {
     });
     it('should be true', () => {
       assert.equal(isOneOf('bla blub blubber', ['bla']), true);
+    });
+  });
+  describe('#nextRunAfter()', () => {
+    const zone = 'Europe/Berlin';
+    const config = (interval, from, to) => ({ interval, ...fakeWorkingHoursConfig(from, to, zone) });
+
+    it('should be one interval later inside the working hours or without any', () => {
+      const lastRun = instantAt('2026-06-10', '12:00', zone);
+      const next = instantAt('2026-06-10', '12:20', zone);
+      expect(nextRunAfter(config(20, '07:00', '23:00'), lastRun, lastRun)).toBe(next);
+      expect(nextRunAfter({ interval: 20 }, lastRun, lastRun)).toBe(next);
+    });
+    it('should be the first tick of the next morning after the working hours', () => {
+      const lastRun = instantAt('2026-06-10', '22:51', zone);
+      expect(nextRunAfter(config(20, '07:00', '23:00'), lastRun, lastRun)).toBe(instantAt('2026-06-11', '07:11', zone));
+    });
+    it('should work with a window that crosses midnight', () => {
+      const lastRun = instantAt('2026-06-10', '00:20', zone);
+      expect(nextRunAfter(config(30, '05:00', '00:30'), lastRun, lastRun)).toBe(instantAt('2026-06-10', '05:20', zone));
+    });
+    it('should find the morning across a clock change', () => {
+      const lastRun = instantAt('2026-03-28', '22:50', zone);
+      expect(nextRunAfter(config(20, '07:00', '23:00'), lastRun, lastRun)).toBe(instantAt('2026-03-29', '07:10', zone));
+    });
+    it('should fall back to one interval when no tick hits the window', () => {
+      const lastRun = instantAt('2026-06-10', '12:30', zone);
+      expect(nextRunAfter(config(60, '07:00', '07:10'), lastRun, lastRun)).toBe(lastRun + 60 * 60_000);
+    });
+    it('should skip a tick that has passed when the working hours closed since then', () => {
+      const lastRun = instantAt('2026-06-10', '22:38', zone);
+      const run = (date, time) => nextRunAfter(config(20, '07:00', '23:00'), lastRun, instantAt(date, time, zone));
+      const morning = instantAt('2026-06-11', '07:18', zone);
+      expect(run('2026-06-10', '22:59')).toBe(instantAt('2026-06-10', '22:58', zone));
+      expect(run('2026-06-10', '23:01')).toBe(morning);
+      expect(run('2026-06-11', '03:00')).toBe(morning);
+      expect(run('2026-06-11', '07:05')).toBe(morning);
+    });
+    it('should show a stopped scheduler with a run in the past', () => {
+      const lastRun = instantAt('2026-06-10', '12:00', zone);
+      const now = instantAt('2026-06-11', '10:00', zone);
+      expect(nextRunAfter(config(20, '07:00', '23:00'), lastRun, now)).toBe(instantAt('2026-06-11', '07:00', zone));
+      expect(nextRunAfter({ interval: 20 }, lastRun, now)).toBe(instantAt('2026-06-10', '12:20', zone));
     });
   });
   describe('#duringWorkingHoursOrNotSet()', () => {
