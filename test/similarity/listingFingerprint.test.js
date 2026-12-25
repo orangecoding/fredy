@@ -103,6 +103,32 @@ describe('listingFingerprint', () => {
       expect(parseAddress('Prüfeninger Straße 12, 93049 Regensburg - Stadtamhof').precise).toBe(true);
     });
 
+    it('marks a range as one whichever end carries a letter', () => {
+      for (const number of ['102-110a', '102a-110', '102a-c', '102 a-c', '102 a - c']) {
+        expect(parseAddress(`Mindener Straße ${number}, 40227 Düsseldorf`).precise, number).toBe(false);
+      }
+    });
+
+    it('reads a house number letter written after a space', () => {
+      for (const number of ['51a', '51 a', '51 A']) {
+        const parsed = parseAddress(`Hauptstraße ${number}, 93049 Regensburg`);
+        expect(parsed.street, number).toBe('hauptstr 51a');
+        expect(parsed.precise, number).toBe(true);
+      }
+    });
+
+    it('does not take the country code before a postcode for a house number letter', () => {
+      expect(parseAddress('Hauptstraße 51, D-93049 Regensburg').street).toBe('hauptstr 51');
+      expect(parseAddress('Hauptstraße 51 D-93049 Regensburg').street).toBe('hauptstr 51');
+    });
+
+    // Swiss portals leave the number out often enough, and the postcode is what comes next.
+    it('does not take a four-digit postcode for a house number', () => {
+      const parsed = parseAddress('Culmannstrasse, 8006 Zürich');
+      expect(parsed.street).toBe(null);
+      expect(parsed.zip).toBe('8006');
+    });
+
     it('reads the compound and the split spelling of a street the same way', () => {
       expect(parseAddress('Prüfeningerstr. 12, 93049 Regensburg').street).toBe('pruefeningerstr 12');
       expect(parseAddress('Prüfeninger Straße 12, 93049 Regensburg').street).toBe('pruefeningerstr 12');
@@ -234,6 +260,47 @@ describe('listingFingerprint', () => {
         price: 999,
       };
       expect(duplicateOf(a, b)).toBe(true);
+    });
+
+    describe('with a street on both sides', () => {
+      // Same postcode, size, rooms and rent, so the address is all that tells the two apart.
+      const at = (provider, address) => ({
+        jobId: 'job-1',
+        provider,
+        title: provider === 'immoscout' ? 'Helle Wohnung am Park' : 'Altbau mit Stuck',
+        address,
+        price: provider === 'immoscout' ? 1150 : 1140,
+        size: 69,
+        rooms: 2,
+        description: null,
+      });
+      const matches = (first, second) => duplicateOf(at('immoscout', first), at('kleinanzeigen', second));
+
+      it.each([
+        ['another street', 'Hauptstraße 51, 93049 Regensburg', 'Gartenstraße 46, 93049 Regensburg'],
+        ['another number', 'Hauptstraße 51, 93049 Regensburg', 'Hauptstraße 53, 93049 Regensburg'],
+        ['another letter', 'Hauptstraße 51a, 93049 Regensburg', 'Hauptstraße 51 b, 93049 Regensburg'],
+      ])('keeps two flats at %s apart even at the same rent', (_, first, second) => {
+        expect(matches(first, second)).toBe(false);
+        expect(matches(second, first)).toBe(false);
+      });
+
+      it.each([
+        ['one portal leaves the letter out', 'Hauptstraße 51a, 93049 Regensburg', 'Hauptstraße 51, 93049 Regensburg'],
+        ['one portal leaves the street out', 'Hauptstraße 51, 93049 Regensburg', '93049 Regensburg'],
+        ['one portal leaves the number out', 'Culmannstrasse 12, 8006 Zürich', 'Culmannstrasse, 8006 Zürich'],
+        ['one portal gives a range', 'Hauptstraße 51-53a, 93049 Regensburg', 'Hauptstraße 53, 93049 Regensburg'],
+      ])('lets the rent decide when %s', (_, first, second) => {
+        expect(matches(first, second)).toBe(true);
+        expect(matches(second, first)).toBe(true);
+        expect(duplicateOf(at('immoscout', first), { ...at('kleinanzeigen', second), price: 1400 })).toBe(false);
+      });
+
+      it('matches on the door alone however the letter is spelled', () => {
+        const a = at('immoscout', 'Hauptstraße 51a, 93049 Regensburg');
+        const b = { ...at('kleinanzeigen', 'Hauptstr. 51 A, 93049 Regensburg'), price: 1400 };
+        expect(duplicateOf(a, b)).toBe(true);
+      });
     });
 
     it('keeps two different flats apart when only size, rooms and district agree', () => {
