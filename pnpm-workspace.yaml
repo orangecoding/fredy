@@ -5,7 +5,7 @@
 # below forces the same version onto everything else that pulls vite in (vitest, @vitest/mocker,
 # @vitejs/plugin-react), so the build and the tests never run a second, older vite.
 catalog:
-  vite: 8.4.4
+  vite: 8.4.6
 
 overrides:
   vite: 'catalog:'
@@ -14,3 +14,6 @@ overrides:
 # prebuilt binaries and need none. core-js only prints a funding message.
 allowBuilds:
   core-js: false
+
+minimumReleaseAgeExclude:
+  - nodemailer@11.4.0

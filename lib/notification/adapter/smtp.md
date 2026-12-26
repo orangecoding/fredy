@@ -15,6 +15,7 @@ Setup:
 Multiple recipients:
 
 - Separate email addresses with commas (e.g., `some@email.com`, `someOther@email.com`).
+- A name goes in front of the address, as in `Max <some@email.com>`. Anything else around an address, such as `some@email.com Max`, is not accepted, and that recipient gets no mail.
 
 Common SMTP settings:
 
