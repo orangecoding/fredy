@@ -3,7 +3,7 @@
  * Licensed under Apache-2.0 with Commons Clause and Attribution/Naming Clause
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, ImagePreview, Typography } from '@douyinfe/semi-ui-19';
 import { IconMaximize } from '@douyinfe/semi-icons';
 
@@ -33,6 +33,7 @@ export default function ListingPictures({ listing }) {
   const pictures = useMemo(() => galleryPictures(listing), [listing]);
   const [active, setActive] = useState(0);
   const [viewerOpen, setViewerOpen] = useState(false);
+  const gallery = useRef(null);
 
   // Another listing opens on its own first picture, not on whichever index the last one was left at.
   useEffect(() => {
@@ -40,15 +41,20 @@ export default function ListingPictures({ listing }) {
     setViewerOpen(false);
   }, [listing.id]);
 
-  // Semi's viewer closes on Escape but does nothing with the arrow keys, so they are wired up here.
-  // Only while it is open: on the page itself left and right belong to the inputs, tabs and the map.
   useEffect(() => {
-    if (!viewerOpen) return undefined;
+    if (pictures.length < 2) return undefined;
     const onKeyDown = (event) => {
+      if (event.defaultPrevented) return;
       const next = pictureIndexForKey(event, active, pictures.length);
       if (next == null) return;
+
+      // Outside the viewer, leave arrows to focused controls such as the map, tabs and inputs.
+      if (!viewerOpen && event.target !== document.body && !gallery.current.contains(event.target)) return;
       event.preventDefault();
       setActive(next);
+      if (!viewerOpen && event.target.matches('.listingPictures__thumb')) {
+        event.target.parentElement.children[next].focus();
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -58,7 +64,7 @@ export default function ListingPictures({ listing }) {
   const showStrip = pictures.length > 1;
 
   return (
-    <section className="listing-detail__media listing-detail__sec--media">
+    <section ref={gallery} className="listing-detail__media listing-detail__sec--media">
       <div className={`listing-detail__image${current == null ? ' listing-detail__image--placeholder' : ''}`}>
         {/* Without a picture, or with one that fails to load, the drawn house every other listing
             view falls back to. The old bitmap said "No image available" in English on a near-white
