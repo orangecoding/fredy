@@ -6,6 +6,8 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { PROBE_RATE_LIMITED } from '../../../lib/services/listings/activeProbeBackoff.js';
 
+vi.mock('../../../lib/services/tracking/Tracker.js', () => ({ trackPoi: vi.fn() }));
+
 const root = (await import('node:path')).resolve('.');
 const storagePath = root + '/lib/services/storage/listingsStorage.js';
 const settingsPath = root + '/lib/services/storage/settingsStorage.js';
@@ -229,6 +231,29 @@ describe('services/listings/listingActiveService', () => {
    */
   describe('when a portal rate-limits the check', () => {
     const listingAt = (id, host) => ({ id, link: `https://${host}/expose/${id}`, provider: 'immowelt' });
+
+    it.each([403, 429])('leaves both the refused and skipped Immowelt listings due after HTTP %i', async (status) => {
+      state.due = [listingAt('refused', 'www.immowelt.de'), listingAt('skipped', 'www.immowelt.de')];
+      const evaluate = vi.fn().mockResolvedValue(status);
+      state.browser.newPage = async () => ({
+        goto: async () => {},
+        waitForFunction: async () => {},
+        isClosed: () => false,
+        close: async () => {},
+        evaluate,
+      });
+      const { probeExpose } = await import('../../../lib/services/immowelt/immoweltBff.js');
+      const runActiveChecker = await loadService(undefined, {
+        browserActivityProbe: (link, browser) => probeExpose(browser, link),
+      });
+
+      await runActiveChecker({ hostGapMs: 0 });
+
+      expect(evaluate).toHaveBeenCalledTimes(1);
+      expect(state.marked).toEqual([]);
+      expect(state.deactivated).toEqual([]);
+      expect(state.failuresRecorded).toEqual([]);
+    });
 
     it('neither counts the probe as a failure nor records the listing as checked', async () => {
       state.due = [listingAt('limited', 'www.immobilienscout24.de')];
