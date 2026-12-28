@@ -62,10 +62,17 @@ describe('services/extractor/browserPageProbe', () => {
     expect(await probePageInBrowser(LINK, browser, { isAdvert: samePath })).toBe(PROBE_RATE_LIMITED);
   });
 
-  it('answers "no answer" for a wall, whether it comes as a 403 or as a 200', async () => {
-    expect(await probePageInBrowser(LINK, browserAnswering({ status: 403 }).browser, { isAdvert: samePath })).toBe(-1);
+  // The wall is about the session, not the advert. As a failed check it took live listings offline
+  // after ten runs, and the checker kept loading pages from a portal that had already refused it.
+  it('reports a bot wall like a rate limit, so it never counts as a failed check', async () => {
     const wall = browserAnswering({ title: 'Je bent bijna op de pagina die je zoekt [funda]' }).browser;
-    expect(await probePageInBrowser(LINK, wall, { isAdvert: samePath, isWall: (t) => /bijna/.test(t) })).toBe(-1);
+    expect(await probePageInBrowser(LINK, wall, { isAdvert: samePath, isWall: (t) => /bijna/.test(t) })).toBe(
+      PROBE_RATE_LIMITED,
+    );
+  });
+
+  it('answers "no answer" for a 403', async () => {
+    expect(await probePageInBrowser(LINK, browserAnswering({ status: 403 }).browser, { isAdvert: samePath })).toBe(-1);
   });
 
   it('answers "no answer" when the navigation fails, and still closes the page', async () => {

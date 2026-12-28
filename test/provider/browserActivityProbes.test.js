@@ -9,6 +9,7 @@ import { config as immobilienDe } from '../../lib/provider/immobilienDe.js';
 import { config as mcMakler } from '../../lib/provider/mcMakler.js';
 import { config as neubauKompass } from '../../lib/provider/neubauKompass.js';
 import { config as schwarzesbrett } from '../../lib/provider/schwarzesbrett.js';
+import { PROBE_RATE_LIMITED } from '../../lib/services/listings/activeProbeBackoff.js';
 
 /**
  * Probe a link in a browser whose page answers as described.
@@ -39,7 +40,7 @@ describe('browserActivityProbe()', () => {
     expect(await titled('Appartement verkocht: Postjeskade 49-3 1058 DG Amsterdam | Funda')).toBe(0);
     // "Verhuurd onder voorbehoud" is still titled as on offer.
     expect(await titled('Appartement te huur: Erich Salomonstraat 446 1087 JA Amsterdam | Funda')).toBe(1);
-    expect(await titled('Je bent bijna op de pagina die je zoekt [funda]')).toBe(-1);
+    expect(await titled('Je bent bijna op de pagina die je zoekt [funda]')).toBe(PROBE_RATE_LIMITED);
   });
 
   it('immobilienDe: a deleted ad answers 404 or redirects to a search', async () => {
