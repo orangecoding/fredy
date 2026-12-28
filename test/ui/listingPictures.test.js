@@ -8,6 +8,7 @@ import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 
 import {
+  galleryOwnsArrowKeys,
   galleryPictures,
   listingPictureSrc,
   pictureIndexForKey,
@@ -76,6 +77,24 @@ describe('galleryPictures', () => {
   it('is empty for a listing without any picture, and skips entries without a url', () => {
     expect(galleryPictures({ id: 'abc', image_url: null })).toEqual([]);
     expect(galleryPictures({ id: 'abc', image_url: null, images: [{ caption: 'x' }, null] })).toEqual([]);
+  });
+});
+
+describe('galleryOwnsArrowKeys', () => {
+  const outside = { viewerOpen: false, dialogOpen: false, pageFocused: false, galleryFocused: false };
+
+  it('browses from the page body or a gallery control, but not from another focused control', () => {
+    expect(galleryOwnsArrowKeys({ ...outside, pageFocused: true })).toBe(true);
+    expect(galleryOwnsArrowKeys({ ...outside, galleryFocused: true })).toBe(true);
+    expect(galleryOwnsArrowKeys(outside)).toBe(false);
+  });
+
+  it('lets the full-screen viewer handle arrows outside the inline gallery', () => {
+    expect(galleryOwnsArrowKeys({ ...outside, viewerOpen: true })).toBe(true);
+  });
+
+  it('leaves arrows to a dialog even after a click returns focus to the body', () => {
+    expect(galleryOwnsArrowKeys({ ...outside, dialogOpen: true, pageFocused: true })).toBe(false);
   });
 });
 

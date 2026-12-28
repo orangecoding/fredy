@@ -8,7 +8,11 @@ import { Image, ImagePreview, Typography } from '@douyinfe/semi-ui-19';
 import { IconMaximize } from '@douyinfe/semi-icons';
 
 import ListingPhoto from '../../../components/listings/ListingPhoto.jsx';
-import { galleryPictures, pictureIndexForKey } from '../../../services/listings/listingPictures.js';
+import {
+  galleryPictures,
+  galleryOwnsArrowKeys,
+  pictureIndexForKey,
+} from '../../../services/listings/listingPictures.js';
 import { useTranslation } from '../../../services/i18n/i18n.jsx';
 
 import './ListingPictures.less';
@@ -34,6 +38,7 @@ export default function ListingPictures({ listing }) {
   const [active, setActive] = useState(0);
   const [viewerOpen, setViewerOpen] = useState(false);
   const gallery = useRef(null);
+  const strip = useRef(null);
 
   // Another listing opens on its own first picture, not on whichever index the last one was left at.
   useEffect(() => {
@@ -41,19 +46,34 @@ export default function ListingPictures({ listing }) {
     setViewerOpen(false);
   }, [listing.id]);
 
+  // Scroll only the strip. scrollIntoView would also move the detail page.
+  useEffect(() => {
+    const row = strip.current;
+    const thumb = row?.children[active];
+    if (!thumb) return;
+    const bounds = row.getBoundingClientRect();
+    const item = thumb.getBoundingClientRect();
+    if (item.left < bounds.left || item.right > bounds.right) {
+      row.scrollLeft += item.left - bounds.left - (bounds.width - item.width) / 2;
+    }
+  }, [active, pictures.length]);
+
   useEffect(() => {
     if (pictures.length < 2) return undefined;
     const onKeyDown = (event) => {
-      if (event.defaultPrevented) return;
       const next = pictureIndexForKey(event, active, pictures.length);
-      if (next == null) return;
-
-      // Outside the viewer, leave arrows to focused controls such as the map, tabs and inputs.
-      if (!viewerOpen && event.target !== document.body && !gallery.current.contains(event.target)) return;
+      if (next == null || event.defaultPrevented) return;
+      const ownsKeys = galleryOwnsArrowKeys({
+        viewerOpen,
+        dialogOpen: document.querySelector('.semi-modal-wrap, .semi-sidesheet') != null,
+        pageFocused: event.target === document.body,
+        galleryFocused: gallery.current.contains(event.target),
+      });
+      if (!ownsKeys) return;
       event.preventDefault();
       setActive(next);
-      if (!viewerOpen && event.target.matches('.listingPictures__thumb')) {
-        event.target.parentElement.children[next].focus();
+      if (!viewerOpen && strip.current.contains(event.target)) {
+        strip.current.children[next].focus({ preventScroll: true });
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -108,7 +128,7 @@ export default function ListingPictures({ listing }) {
       )}
 
       {showStrip && (
-        <div className="listingPictures__strip" role="group" aria-label={t('listing.detail.picturesLabel')}>
+        <div ref={strip} className="listingPictures__strip" role="group" aria-label={t('listing.detail.picturesLabel')}>
           {pictures.map((picture, index) => (
             <button
               type="button"

@@ -73,3 +73,9 @@ export function pictureIndexForKey(event, index, total) {
   if (step === 0) return null;
   return (index + step + total) % total;
 }
+
+// A dialog can leave focus on the page body. Otherwise, outside the full-screen viewer,
+// focused controls such as the map, tabs and inputs keep their own arrow keys.
+export function galleryOwnsArrowKeys({ viewerOpen, dialogOpen, pageFocused, galleryFocused }) {
+  return !dialogOpen && (viewerOpen || pageFocused || galleryFocused);
+}
