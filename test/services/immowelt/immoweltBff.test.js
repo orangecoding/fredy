@@ -4,6 +4,7 @@
  */
 
 import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { PROBE_RATE_LIMITED } from '../../../lib/services/listings/activeProbeBackoff.js';
 
 vi.mock('../../../lib/services/tracking/Tracker.js', () => ({ trackPoi: vi.fn(async () => {}) }));
 vi.mock('../../../lib/services/logger.js', () => ({
@@ -407,11 +408,11 @@ describe('#immowelt bff transport, exposé probe', () => {
 
   // A bot wall says nothing about the advert, and once DataDome has refused one request it refuses
   // the rest: asking again is only a further strike against an address it has already flagged.
-  it('answers "no idea" for a refused probe, and asks that site nothing more this run', async () => {
+  it('defers a refused probe and asks that site nothing more this run', async () => {
     const browser = fakeBrowser(() => ({ status: 403, body: 'blocked' }));
 
-    expect(await probeExpose(browser, 'https://www.immowelt.de/expose/abc')).toBe(-1);
-    expect(await probeExpose(browser, 'https://www.immowelt.de/expose/def')).toBe(-1);
+    expect(await probeExpose(browser, 'https://www.immowelt.de/expose/abc')).toBe(PROBE_RATE_LIMITED);
+    expect(await probeExpose(browser, 'https://www.immowelt.de/expose/def')).toBe(PROBE_RATE_LIMITED);
     expect(await fetchExposeHtml(browser, 'https://www.immowelt.de/expose/ghi')).toBeNull();
 
     expect(requests).toEqual(['https://www.immowelt.de/expose/abc']);
