@@ -70,6 +70,28 @@ describe('alive checker throttling', () => {
     expect(await dueIds({ limit: 10 })).toHaveLength(10);
   });
 
+  it('keeps other providers moving when a refused provider stays due across runs', async () => {
+    for (let i = 0; i < 501; i++) await addListing(`blocked-${i}`);
+    const opts = { providers: ['immowelt', 'kleinanzeigen'] };
+    for (const id of ['first', 'second']) {
+      await addListing(id, { provider: 'kleinanzeigen', lastCheckedAt: NOW - 8 * DAY });
+      const batch = await dueIds(opts);
+      expect(batch).toHaveLength(500);
+      expect(batch.includes(id)).toBe(true);
+      // Only the other portal answered. All Immowelt rows remain due.
+      await listingsStorage.markListingsChecked([id], NOW);
+    }
+    expect(await dueIds(opts)).toHaveLength(500);
+  });
+
+  it('takes the oldest due listing from each provider before taking seconds', async () => {
+    await addListing('never');
+    await addListing('older', { lastCheckedAt: NOW - 30 * DAY });
+    await addListing('recent', { provider: 'kleinanzeigen', lastCheckedAt: NOW - 8 * DAY });
+    await addListing('old', { provider: 'kleinanzeigen', lastCheckedAt: NOW - 10 * DAY });
+    expect(await dueIds({ providers: ['immowelt', 'kleinanzeigen'], limit: 3 })).toEqual(['never', 'old', 'older']);
+  });
+
   it('serves never-checked listings before the least recently checked ones', async () => {
     await addListing('checked-long-ago', { lastCheckedAt: NOW - 30 * DAY });
     await addListing('never');
