@@ -3,12 +3,16 @@
  * Licensed under Apache-2.0 with Commons Clause and Attribution/Naming Clause
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, ImagePreview, Typography } from '@douyinfe/semi-ui-19';
 import { IconMaximize } from '@douyinfe/semi-icons';
 
 import ListingPhoto from '../../../components/listings/ListingPhoto.jsx';
-import { galleryPictures, pictureIndexForKey } from '../../../services/listings/listingPictures.js';
+import {
+  galleryPictures,
+  galleryOwnsArrowKeys,
+  pictureIndexForKey,
+} from '../../../services/listings/listingPictures.js';
 import { useTranslation } from '../../../services/i18n/i18n.jsx';
 
 import './ListingPictures.less';
@@ -33,6 +37,8 @@ export default function ListingPictures({ listing }) {
   const pictures = useMemo(() => galleryPictures(listing), [listing]);
   const [active, setActive] = useState(0);
   const [viewerOpen, setViewerOpen] = useState(false);
+  const gallery = useRef(null);
+  const strip = useRef(null);
 
   // Another listing opens on its own first picture, not on whichever index the last one was left at.
   useEffect(() => {
@@ -40,15 +46,35 @@ export default function ListingPictures({ listing }) {
     setViewerOpen(false);
   }, [listing.id]);
 
-  // Semi's viewer closes on Escape but does nothing with the arrow keys, so they are wired up here.
-  // Only while it is open: on the page itself left and right belong to the inputs, tabs and the map.
+  // Scroll only the strip. scrollIntoView would also move the detail page.
   useEffect(() => {
-    if (!viewerOpen) return undefined;
+    const row = strip.current;
+    const thumb = row?.children[active];
+    if (!thumb) return;
+    const bounds = row.getBoundingClientRect();
+    const item = thumb.getBoundingClientRect();
+    if (item.left < bounds.left || item.right > bounds.right) {
+      row.scrollLeft += item.left - bounds.left - (bounds.width - item.width) / 2;
+    }
+  }, [active, pictures.length]);
+
+  useEffect(() => {
+    if (pictures.length < 2) return undefined;
     const onKeyDown = (event) => {
       const next = pictureIndexForKey(event, active, pictures.length);
-      if (next == null) return;
+      if (next == null || event.defaultPrevented) return;
+      const ownsKeys = galleryOwnsArrowKeys({
+        viewerOpen,
+        dialogOpen: document.querySelector('.semi-modal-wrap, .semi-sidesheet') != null,
+        pageFocused: event.target === document.body,
+        galleryFocused: gallery.current.contains(event.target),
+      });
+      if (!ownsKeys) return;
       event.preventDefault();
       setActive(next);
+      if (!viewerOpen && strip.current.contains(event.target)) {
+        strip.current.children[next].focus({ preventScroll: true });
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -58,7 +84,7 @@ export default function ListingPictures({ listing }) {
   const showStrip = pictures.length > 1;
 
   return (
-    <section className="listing-detail__media listing-detail__sec--media">
+    <section ref={gallery} className="listing-detail__media listing-detail__sec--media">
       <div className={`listing-detail__image${current == null ? ' listing-detail__image--placeholder' : ''}`}>
         {/* Without a picture, or with one that fails to load, the drawn house every other listing
             view falls back to. The old bitmap said "No image available" in English on a near-white
@@ -102,7 +128,7 @@ export default function ListingPictures({ listing }) {
       )}
 
       {showStrip && (
-        <div className="listingPictures__strip" role="group" aria-label={t('listing.detail.picturesLabel')}>
+        <div ref={strip} className="listingPictures__strip" role="group" aria-label={t('listing.detail.picturesLabel')}>
           {pictures.map((picture, index) => (
             <button
               type="button"
