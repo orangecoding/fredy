@@ -429,7 +429,7 @@ describe('reading a listing in the languages of its country', () => {
   it('reads a country in its own languages, English, and the brand names', () => {
     expect(languagesForCountries(['nl']).sort()).toEqual(['any', 'en', 'nl']);
     expect(languagesForCountries(['ch']).sort()).toEqual(['any', 'de', 'en', 'fr', 'it']);
-    expect(languagesForCountries(['pl']).sort()).toEqual(['any', 'en']);
+    expect(languagesForCountries(['pl']).sort()).toEqual(['any', 'en', 'pl']);
   });
 
   it('reads every language for a country it does not know, or none given', () => {
@@ -466,5 +466,30 @@ describe('reading a listing in the languages of its country', () => {
     expect(detectScamSignals(listing('I am currently abroad for work.'), { languages: nl })).toContain(
       'landlordAbroad',
     );
+  });
+
+  it('detects Polish rental scam signals including words with ł/Ł and ignores honest Polish ads', () => {
+    const pl = languagesForCountries(['pl']);
+    expect(detectScamSignals(listing('Wymagana kaucja przed obejrzeniem mieszkania.'), { languages: pl })).toContain(
+      'advancePayment',
+    );
+    expect(detectScamSignals(listing('Wyślę klucze kurierem po otrzymaniu przelewu.'), { languages: pl })).toContain(
+      'keysByPost',
+    );
+    expect(
+      detectScamSignals(listing('Obecnie przebywam służbowo za granicą, brak możliwości obejrzenia.'), {
+        languages: pl,
+      }),
+    ).toEqual(expect.arrayContaining(['landlordAbroad', 'noViewing']));
+    expect(detectScamSignals(listing('Płatność w kryptowalutach lub karta podarunkowa.'), { languages: pl })).toContain(
+      'moneyTransferService',
+    );
+    // Honest Polish rental ad with negation and normal deposit wording.
+    expect(
+      detectScamSignals(
+        listing('Kaucja 3000 zł przy podpisaniu umowy. Nie pobieramy opłaty przed obejrzeniem mieszkania.'),
+        { languages: pl },
+      ),
+    ).toEqual([]);
   });
 });
