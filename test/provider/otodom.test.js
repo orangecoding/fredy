@@ -50,5 +50,6 @@ describe('Otodom provider pipeline', () => {
       if (listing.price != null) expect(listing.price).toBeGreaterThan(0);
     }
     expect(listings.some((listing) => listing.address?.includes('małopolskie'))).toBe(true);
+    expect(listings.some((listing) => listing.image != null)).toBe(true);
   });
 });

@@ -257,18 +257,19 @@ the job too, rather than being searched as whatever its place lookup guesses ins
 
 ## Otodom
 
-House-sale searches anywhere in Poland, for example:
+Buy and rent searches anywhere in Poland (flats, houses, rooms, plots, commercial), for example:
 
 ```
 https://www.otodom.pl/pl/wyniki/sprzedaz/dom/malopolskie/krakow/krakow/krakow?ownerTypeSingleSelect=ALL
+https://www.otodom.pl/pl/wyniki/wynajem/mieszkanie/malopolskie/krakow/krakow/krakow
 ```
 
-Fredy reads the page's embedded JSON over plain HTTP, newest first, at most five pages per run. If more
-than five pages of new adverts arrive between runs, narrow the search or shorten the interval.
+Fredy reads the page's embedded JSON over plain HTTP, newest first.
 
 Prices stay in PLN; adverts in other currencies and development groups without a single price are
-skipped. A price change does not announce an advert again. Rentals, flats, detail enrichment, adding
-an advert by URL, activity checks and price tracking are not supported yet.
+skipped. Rental adverts also record monthly administrative charges (`czynsz`) separately. Detail
+enrichment, adding a single advert by URL, activity checks and price tracking all run without a
+browser.
 
 Otodom sits behind CloudFront: a blocked request fails the job rather than looking like an empty
 search. EUR financing does not score PLN listings; see [Currencies](#currencies).

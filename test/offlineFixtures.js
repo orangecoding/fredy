@@ -292,7 +292,13 @@ export function buildFetchMock() {
     }
 
     if (new URL(urlStr).hostname === 'www.otodom.pl') {
-      const page = new URL(urlStr).searchParams.get('page') ?? '1';
+      const parsed = new URL(urlStr);
+      if (parsed.pathname.startsWith('/pl/oferta/')) {
+        const html = await tryReadFile(path.join(FIXTURES_DIR, 'otodom_detail.html'));
+        if (html == null) throw new Error('Missing Otodom detail fixture: otodom_detail.html');
+        return { ok: true, status: 200, text: async () => html };
+      }
+      const page = parsed.searchParams.get('page') ?? '1';
       const file = page === '1' ? 'otodom.html' : page === '2' ? 'otodom_page2.html' : null;
       if (file == null) throw new Error(`No Otodom fixture for page ${page}`);
       const html = await tryReadFile(path.join(FIXTURES_DIR, file));
