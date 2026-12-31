@@ -421,6 +421,41 @@ describe('telegram send() - multiple chat IDs', () => {
   });
 });
 
+describe('telegram send() - several channels and jobs for the same chat', () => {
+  const sendAs = (token, jobKey) =>
+    send({
+      serviceName: 'immoscout',
+      newListings: [{ id: '1', title: 'Flat', link: 'https://ex.com' }],
+      notificationConfig: [{ id: 'telegram', fields: { token, chatId: '999' } }],
+      jobKey,
+    });
+
+  it('sends each message with the bot of its own channel', async () => {
+    mockNodeFetch.mockResolvedValue(jsonOk());
+
+    await Promise.all([sendAs('BOT_A', 'Rent'), sendAs('BOT_B', 'Buy')]);
+
+    const [[urlA, optsA], [urlB, optsB]] = mockNodeFetch.mock.calls;
+    expect(urlA).toBe('https://api.telegram.org/botBOT_A/sendMessage');
+    expect(JSON.parse(optsA.body).text).toContain('Rent');
+    expect(urlB).toBe('https://api.telegram.org/botBOT_B/sendMessage');
+    expect(JSON.parse(optsB.body).text).toContain('Buy');
+  });
+
+  it('names the right job when two jobs share a bot and a message fails', async () => {
+    const { default: logger } = await import('../../lib/services/logger.js');
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {});
+    mockNodeFetch.mockResolvedValue(jsonErr(400, { description: 'Bad Request' }));
+
+    await sendAs('TKN', 'Rent');
+    await sendAs('TKN', 'Buy');
+
+    expect(error).toHaveBeenCalledTimes(2);
+    expect(error.mock.calls[0][0]).toContain("API error for 'Rent'");
+    expect(error.mock.calls[1][0]).toContain("API error for 'Buy'");
+  });
+});
+
 describe('telegram send() - config validation', () => {
   it('throws when telegram adapter config is missing', async () => {
     await expect(
