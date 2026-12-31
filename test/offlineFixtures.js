@@ -274,7 +274,13 @@ export function buildFetchMock() {
     const requestBody = new URLSearchParams(typeof init?.body === 'string' ? init.body : '');
 
     if (new URL(urlStr).hostname === 'gratka.pl') {
-      const page = new URL(urlStr).searchParams.get('page') ?? '1';
+      const parsed = new URL(urlStr);
+      if (/^\/nieruchomosci\/[\w-]+\/o[bi]\/\d+$/.test(parsed.pathname)) {
+        const html = await tryReadFile(path.join(FIXTURES_DIR, 'gratka_detail.html'));
+        if (html == null) throw new Error('Missing Gratka detail fixture: gratka_detail.html');
+        return { ok: true, status: 200, text: async () => html };
+      }
+      const page = parsed.searchParams.get('page') ?? '1';
       const file = page === '1' ? 'gratka.html' : page === '2' ? 'gratka_page2.html' : null;
       if (file == null) throw new Error(`No Gratka fixture for page ${page}`);
       const html = await tryReadFile(path.join(FIXTURES_DIR, file));

@@ -5,7 +5,15 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFile } from 'node:fs/promises';
-import { config, createConfig, fetchGratkaPage, metaInformation, parseSearchPage } from '../../lib/provider/gratka.js';
+import {
+  config,
+  createConfig,
+  fetchGratkaPage,
+  metaInformation,
+  parseDetailPage,
+  parsePriceRange,
+  parseSearchPage,
+} from '../../lib/provider/gratka.js';
 import { unflattenNuxtPayload as unflatten } from '../../lib/utils/nuxtPayload.js';
 
 const URL = 'https://gratka.pl/nieruchomosci/domy/krakow';
@@ -159,8 +167,8 @@ describe('Gratka search payload', () => {
       publishedAt: Date.UTC(2026, 8, 30, 22),
       image: 'https://d-gr.cdngr.pl/kadry/k/r/gr-ogl/55/57/49146287_1.jpg',
     });
-    // A new asking price is the same advert, not a new listing.
-    expect(config.normalize({ ...advert, price: { amount: '1500000.00', currency: 'PLN' } }).id).toBe(listing.id);
+    // Price is part of the hash so _splitOffPriceChanges tracks scrape-time price drops.
+    expect(config.normalize({ ...advert, price: { amount: '1500000.00', currency: 'PLN' } }).id).not.toBe(listing.id);
     expect(config.normalize({ ...advert, advertisementText: '' }).title).toBe('Dom na sprzedaż');
     expect(config.normalize({ ...advert, numberOfRooms: 'więcej niż 9 pokoi' }).rooms).toBe(10);
     expect(config.normalize({ ...advert, numberOfRooms: '1 pokój' }).rooms).toBe(1);
@@ -205,6 +213,38 @@ describe('Gratka search payload', () => {
     // A price per square metre that does not fit the card's area is not trusted.
     expect(sized('108', '1450000.00', '5000.00')).toBe(108);
     expect(sized('108', null, '13388.73')).toBe(108);
+  });
+
+  it('places floor plans ahead of regular photos and deduplicates URLs', () => {
+    const planUrl = 'https://d-gr.cdngr.pl/kadry/k/r/gr-ogl/plan.jpg';
+    const photoUrl1 = 'https://d-gr.cdngr.pl/kadry/k/r/gr-ogl/photo1.jpg';
+    const listing = config.normalize({
+      ...advert,
+      plans: [photo(planUrl)],
+      photos: [photo(photoUrl1), photo(planUrl)],
+    });
+    expect(listing.image).toBe(planUrl);
+    expect(listing.images).toEqual([{ url: planUrl, floorPlan: true }, { url: photoUrl1 }]);
+  });
+
+  it('parses price ranges from both query parameters and canonical path segments', () => {
+    expect(parsePriceRange('https://gratka.pl/nieruchomosci/mieszkania/do-3000/krakow/wynajem')).toEqual({
+      min: null,
+      max: '3000',
+    });
+    expect(parsePriceRange('https://gratka.pl/nieruchomosci/mieszkania/od-500000-do-900000/krakow')).toEqual({
+      min: '500000',
+      max: '900000',
+    });
+    expect(parsePriceRange('https://gratka.pl/nieruchomosci/domy/od-1000000/krakow')).toEqual({
+      min: '1000000',
+      max: null,
+    });
+    expect(
+      parsePriceRange(
+        'https://gratka.pl/nieruchomosci/domy/krakow?cena-calkowita:min=400000&cena-calkowita:max=800000',
+      ),
+    ).toEqual({ min: '400000', max: '800000' });
   });
 
   it('keeps URLs and blacklists isolated between simultaneous configurations', () => {
@@ -344,13 +384,134 @@ describe('Gratka retrieval', () => {
   });
 
   it.each([
+    'https://gratka.pl/nieruchomosci/dzialki-grunty/krakow',
+    'https://gratka.pl/nieruchomosci/pokoje/krakow/wynajem',
+    'https://gratka.pl/nieruchomosci/lokale-uzytkowe/krakow',
+  ])('accepts broadened Polish real estate categories: %s', async (searchUrl) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([advert])));
+    expect(await config.getListings(searchUrl)).toHaveLength(1);
+  });
+
+  it.each([
     'https://evil.example/nieruchomosci/domy/krakow',
     'http://gratka.pl/nieruchomosci/domy/krakow',
     'https://gratka.pl/nieruchomosci/dzialki/krakow',
   ])('refuses unsupported URLs: %s', async (url) => {
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);
-    await expect(config.getListings(url)).rejects.toThrow(/flat and house searches/);
+    await expect(config.getListings(url)).rejects.toThrow(/real estate searches/);
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('Gratka details, manual URL import, and price tracking', () => {
+  const DETAIL_URL = 'https://gratka.pl/nieruchomosci/dom-krakow-debniki-ksiedza-franciszka-trockiego/ob/49146287';
+  const detailHtml = (propertyData) =>
+    `<script type="application/json" id="__NUXT_DATA__">${JSON.stringify(
+      flatten({ data: { [`property-details-${advert.url}-false`]: { data: { propertyData } } } }),
+    )}</script>`;
+  const detailProperty = {
+    id: advert.id,
+    title: advert.title,
+    advertisementText: advert.advertisementText,
+    url: advert.url,
+    status: 200,
+    transaction: 'RENT',
+    price: { amount: '3200.00', currency: 'PLN' },
+    area: '64,5',
+    numberOfRooms: '3 pokoje',
+    description: '<p>Jasne mieszkanie.</p><p>Blisko parku.</p>',
+    location: {
+      location: ['małopolskie', 'Kraków', 'Dębniki', 'Skotniki'],
+      street: 'Księdza Franciszka Trockiego',
+      map: { center: { latitude: 50.0321, longitude: 19.8765 } },
+    },
+    photos: [photo('https://d-gr.cdngr.pl/kadry/k/r/gr-ogl/full1.jpg')],
+    plans: [photo('https://d-gr.cdngr.pl/kadry/k/r/gr-ogl/plan1.jpg')],
+    detailedInformation: [{ label: 'Dodatkowe koszty', value: '650,00' }],
+    buildingDetailedInformation: [{ label: 'Rok budowy', value: '2019' }],
+    offerDetailedInformation: [{ label: 'Data dodania', value: '01.10.2026' }],
+  };
+  const detailResponse = (prop) => ({ ok: true, status: 200, text: async () => detailHtml(prop) });
+
+  it('parses the recorded detail fixture', async () => {
+    const html = await readFile(new globalThis.URL('../testFixtures/gratka_detail.html', import.meta.url), 'utf8');
+    const prop = parseDetailPage(html);
+    expect(prop).not.toBeNull();
+    expect(prop.id).toBeTruthy();
+  });
+
+  it('enriches a listing with full description, floor-plan-first gallery, coordinates, build year, and rental charges', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(detailResponse(detailProperty)));
+    const base = config.normalize(advert);
+    const enriched = await config.fetchDetails(base);
+    expect(enriched.description).toBe('Jasne mieszkanie.\nBlisko parku.');
+    expect(enriched.images).toEqual([
+      { url: 'https://d-gr.cdngr.pl/kadry/k/r/gr-ogl/plan1.jpg', floorPlan: true },
+      { url: 'https://d-gr.cdngr.pl/kadry/k/r/gr-ogl/full1.jpg' },
+    ]);
+    expect(enriched.latitude).toBe(50.0321);
+    expect(enriched.longitude).toBe(19.8765);
+    expect(enriched.buildYear).toBe(2019);
+    expect(enriched.charges).toBe(650);
+    expect(enriched.chargesIncluded).toBe(false);
+  });
+
+  it('falls back to the original listing on network error or archived detail page', async () => {
+    const base = config.normalize(advert);
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('timeout')));
+    expect(await config.fetchDetails(base)).toBe(base);
+
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(detailResponse({ ...detailProperty, archiveCategoryRedirectUrl: '/nieruchomosci/domy' })),
+    );
+    expect(await config.fetchDetails(base)).toBe(base);
+  });
+
+  it('detects development project URLs', () => {
+    expect(config.isProjectUrl('https://gratka.pl/nieruchomosci/nowe-inwestycje/osiedle-krakow')).toBe(true);
+    expect(config.isProjectUrl('https://gratka.pl/nieruchomosci/inwestycje/osiedle-krakow')).toBe(true);
+    expect(config.isProjectUrl(DETAIL_URL)).toBe(false);
+  });
+
+  it('imports a single advert by URL matching search-card id and link', async () => {
+    const saleDetail = {
+      ...detailProperty,
+      transaction: 'SELL',
+      price: advert.price,
+      area: '123',
+      numberOfRooms: '4 pokoje',
+    };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(detailResponse(saleDetail)));
+    const imported = await config.fetchListingByUrl(DETAIL_URL);
+    const fromSearch = config.normalize(advert);
+    expect(imported).not.toBeNull();
+    expect(imported.id).toBe(fromSearch.id);
+    expect(imported.link).toBe(fromSearch.link);
+    expect(imported.price).toBe(1598000);
+    expect(imported.buildYear).toBe(2019);
+    expect(imported.latitude).toBe(50.0321);
+    expect(imported.charges).toBeUndefined();
+
+    expect(await config.fetchListingByUrl('https://gratka.pl/nieruchomosci/nowe-inwestycje/foo')).toBeNull();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(detailResponse({ ...saleDetail, status: 410 })));
+    expect(await config.fetchListingByUrl(DETAIL_URL)).toBeNull();
+  });
+
+  it('probes the current asking price without a browser', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(detailResponse(detailProperty)));
+    expect(await config.priceTracking.probe({ link: DETAIL_URL })).toBe(3200);
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(detailResponse({ ...detailProperty, price: { amount: '1000', currency: 'EUR' } })),
+    );
+    expect(await config.priceTracking.probe({ link: DETAIL_URL })).toBeNull();
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404, text: async () => '' }));
+    expect(await config.priceTracking.probe({ link: DETAIL_URL })).toBeNull();
   });
 });

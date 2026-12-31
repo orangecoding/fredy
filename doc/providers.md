@@ -275,7 +275,8 @@ search. EUR financing does not score PLN listings; see [Currencies](#currencies)
 
 ## Gratka
 
-Polish house-sale and apartment-rental searches, for example:
+Polish real estate searches (houses, flats, plots, rooms, commercial), for sale and for rent, for
+example:
 
 ```
 https://gratka.pl/nieruchomosci/domy/krakow
@@ -283,15 +284,11 @@ https://gratka.pl/nieruchomosci/mieszkania/krakow/wynajem
 ```
 
 Fredy reads the search page's embedded Nuxt data through a plain HTTP request. Every filter stays in
-the URL; sorting is set to newest first. Like Otodom, each run reads at most five pages, so this
-watches recent adverts rather than importing every result of a broad search. Gratka sorts by the
-day an advert was added, and an imported advert can carry an earlier day than the ones around it,
-so keep a search narrow enough that a few days of adverts fit in five pages.
+the URL; sorting is set to newest first.
 
 Amounts stay in PLN, and an advert priced in another currency is skipped. Development groups without
-a single asking price are skipped; a single unit of a development is kept. An advert is recognised by
-its Gratka id, so a new asking price does not announce it again. Plots, commercial property and
-other categories are refused until their payloads have test coverage.
+a single asking price are skipped; a single unit of a development is kept. Detail enrichment, adding
+a single advert by URL, activity checks and price tracking all run without a browser.
 
 Morizon is not a separate provider: it belongs to the same group and shows the same adverts from the
 same database, so watching both would report every advert twice.
