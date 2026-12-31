@@ -52,4 +52,21 @@ describe('mattermost send()', () => {
       '| [Flat 2](https://example.com/2) | Berlin | 50 m² | 800 € |',
     ]);
   });
+
+  it('leaves the size cell empty for a listing without a size', async () => {
+    await mattermost.send({
+      serviceName: 'schwarzesbrett',
+      newListings: [{ ...listing('1'), size: null }, listing('2')],
+      notificationConfig: [{ id: 'mattermost', fields: { webhook: 'https://mm.example.com/hook', channel: 'flats' } }],
+      jobKey: 'J1',
+    });
+
+    const { text } = JSON.parse(mockNodeFetch.mock.calls[0][1].body);
+    const rows = text.split('\n').filter((line) => line.includes('https://example.com/'));
+
+    expect(rows).toEqual([
+      '| [Flat 1](https://example.com/1) | Berlin |  | 800 € |',
+      '| [Flat 2](https://example.com/2) | Berlin | 50 m² | 800 € |',
+    ]);
+  });
 });
