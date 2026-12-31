@@ -21,6 +21,7 @@ const SUPPORTED = [
   'betterhomes',
   'deutscheWohnen',
   'engelVoelkers',
+  'gratka',
   'imaxx',
   'immobilienDe',
   'immoscout',
