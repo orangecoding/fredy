@@ -283,7 +283,13 @@ export function buildFetchMock() {
     }
 
     if (new URL(urlStr).hostname === 'www.domiporta.pl') {
-      const page = new URL(urlStr).searchParams.get('PageNumber') ?? '1';
+      const parsed = new URL(urlStr);
+      if (/^\/(?:nieruchomosci\/[\w-]+\/\d+|nowe\/ogloszenie\/[\w-]+_\d+)$/.test(parsed.pathname)) {
+        const html = await tryReadFile(path.join(FIXTURES_DIR, 'domiporta_detail.html'));
+        if (html == null) throw new Error('Missing Domiporta detail fixture: domiporta_detail.html');
+        return { ok: true, status: 200, text: async () => html };
+      }
+      const page = parsed.searchParams.get('PageNumber') ?? '1';
       const file = page === '1' ? 'domiporta.html' : page === '2' ? 'domiporta_page2.html' : null;
       if (file == null) throw new Error(`No Domiporta fixture for page ${page}`);
       const html = await tryReadFile(path.join(FIXTURES_DIR, file));

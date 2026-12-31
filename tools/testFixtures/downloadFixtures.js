@@ -1170,19 +1170,22 @@ async function downloadGratkaFixtures(url) {
  */
 async function downloadDomiportaFixtures(url) {
   const cheerio = await import('cheerio');
-  const { parseSearchPage } = await import('../../lib/provider/domiporta.js');
+  const { fetchDomiportaPage, parseDetailPage, parseSearchPage } = await import('../../lib/provider/domiporta.js');
   const searchUrl = new URL(url);
   searchUrl.searchParams.set('SortingOrderDirection', 'InsertionDateDescending');
+  let detailUrl = null;
   for (let page = 1; page <= 2; page++) {
     searchUrl.searchParams.set('PageNumber', String(page));
-    const response = await fetch(searchUrl, {
+    const { response } = await fetchDomiportaPage(searchUrl, {
       headers: { 'User-Agent': 'Mozilla/5.0', 'Accept-Language': 'pl-PL,pl;q=0.9' },
       signal: AbortSignal.timeout(30_000),
-      redirect: 'error',
     });
     if (!response.ok) throw new Error(`Domiporta fixture failed: ${response.status} ${response.statusText}`);
     const source = await response.text();
     const { items } = parseSearchPage(source);
+    if (page === 1) {
+      detailUrl = items.find((item) => typeof item.url === 'string' && item.offers?.price)?.url ?? null;
+    }
     const $ = cheerio.load(source);
     const otherBlocks = $('script[type="application/ld+json"]')
       .toArray()
@@ -1224,6 +1227,23 @@ async function downloadDomiportaFixtures(url) {
     }
     const html = `<!doctype html>\n<!-- Recorded from ${searchUrl}; pagination shortened to two pages for offline tests. -->\n<script type="application/ld+json">${data}</script>\n${otherBlocks.join('\n')}\n<div class="listing__container">${pagination}</div>\n`;
     await writeFile(path.join(FIXTURES_DIR, page === 1 ? 'domiporta.html' : 'domiporta_page2.html'), html);
+  }
+  if (detailUrl) {
+    const { response } = await fetchDomiportaPage(detailUrl, {
+      headers: { 'User-Agent': 'Mozilla/5.0', 'Accept-Language': 'pl-PL,pl;q=0.9' },
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!response.ok) throw new Error(`Domiporta detail fixture failed: ${response.status} ${response.statusText}`);
+    const detail = parseDetailPage(await response.text());
+    if (!detail?.listing) throw new Error('Domiporta detail fixture failed: no RealEstateListing found.');
+    const trimmed = { ...detail.listing };
+    delete trimmed.seller;
+    const ldJson = JSON.stringify(trimmed).replaceAll('<', '\\u003c');
+    const descHtml = detail.description
+      ? `<div class="description__panel">${detail.description.replaceAll('<', '&lt;')}</div>`
+      : '';
+    const html = `<!doctype html>\n<!-- Recorded from ${detailUrl}; seller contact details omitted. -->\n<script type="application/ld+json">${ldJson}</script>\n${descHtml}\n`;
+    await writeFile(path.join(FIXTURES_DIR, 'domiporta_detail.html'), html);
   }
 }
 
