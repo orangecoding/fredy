@@ -20,6 +20,7 @@ import { getProviders } from '../../../lib/utils.js';
 const SUPPORTED = [
   'betterhomes',
   'deutscheWohnen',
+  'domiporta',
   'engelVoelkers',
   'imaxx',
   'immobilienDe',
