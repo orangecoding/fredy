@@ -236,7 +236,7 @@ SQLite in `sqlitepath`, with `client: "postgres"` on that server. `readDatabaseC
   `withTransaction` joins it, and a nested one becomes a savepoint.
 - **Write the SQL once.** Placeholders stay as `@name` or `?`; the PostgreSQL driver numbers them
   (`drivers/placeholders.js`). Where the two databases differ (JSON, string aggregation, case-blind
-  `LIKE`, ...) use the helpers in `sqlDialect.js` with `db.dialect`. `fredy_address_has_place` is a
+  search, ...) use the helpers in `sqlDialect.js` with `db.dialect`. `fredy_address_has_place` is a
   JavaScript function registered on SQLite (`sqlFunctions.js`) and a SQL function on PostgreSQL
   (`migrations/pg/baseline.js`).
 - **Migrations.** 0 to 63 were written for SQLite only and never run on PostgreSQL. An empty
