@@ -59,6 +59,10 @@ describe('sanitizePaging', () => {
     expect(sanitizePaging({ page: 0, pageSize: 0 })).toEqual({ page: 1, pageSize: 50 });
     expect(sanitizePaging({ page: -4, pageSize: -1 })).toEqual({ page: 1, pageSize: 50 });
     expect(sanitizePaging({ page: NaN, pageSize: Infinity })).toEqual({ page: 1, pageSize: 50 });
+    // fractions below 1 must not floor to 0 (page 0 => negative offset, size 0 => Infinity pages)
+    expect(sanitizePaging({ page: 0.5, pageSize: 0.5 })).toEqual({ page: 1, pageSize: 50 });
+    expect(sanitizePaging({ page: 0.99, pageSize: 0.99 })).toEqual({ page: 1, pageSize: 50 });
+    expect(sanitizePaging({ page: 1.5, pageSize: 1.5 })).toEqual({ page: 1, pageSize: 1 });
   });
 });
 
