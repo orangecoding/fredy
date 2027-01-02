@@ -129,4 +129,13 @@ describe('the providers Fredy actually ships', () => {
         .map((p) => p.id),
     ).toEqual(['immoscout', 'immowelt', 'kleinanzeigen']);
   });
+
+  it('orders Polish providers by market size: Otodom, Gratka, Domiporta', async () => {
+    const metas = (await getProviders()).map((p) => p.metaInformation);
+    const polish = sortProviders(metas)
+      .filter((p) => groupCountryOf(p) === 'pl')
+      .map((p) => p.id);
+
+    expect(polish).toEqual(['otodom', 'gratka', 'domiporta']);
+  });
 });

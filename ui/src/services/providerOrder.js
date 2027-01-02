@@ -76,6 +76,10 @@ export const PROVIDER_SIZE_ORDER = [
   'leboncoin',
   'seloger',
   'bienici',
+  // Poland
+  'otodom',
+  'gratka',
+  'domiporta',
   // Netherlands
   'funda',
   'pararius',

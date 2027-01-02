@@ -102,4 +102,24 @@ describe('geocodeAddress retrying without a trailing parenthesis', () => {
     await geocodeAddress('Musterstr. 1 (Hinterhaus), 12345 Berlin (3 km)', ['de']);
     expect(asked()[1]).toBe('Musterstr. 1 (Hinterhaus), 12345 Berlin');
   });
+
+  it('retries without a leading Polish street prefix when Nominatim finds nothing', async () => {
+    geocodeMock.mockResolvedValueOnce(NOT_FOUND).mockResolvedValueOnce({ lat: 50.0647, lng: 19.945 });
+
+    await expect(geocodeAddress('ul. Igołomska, Kraków, małopolskie', ['pl'])).resolves.toEqual({
+      lat: 50.0647,
+      lng: 19.945,
+    });
+    expect(asked()).toEqual(['ul. Igołomska, Kraków, małopolskie', 'Igołomska, Kraków, małopolskie']);
+  });
+
+  it('leaves a Polish prefixed address alone when the first lookup succeeds', async () => {
+    geocodeMock.mockResolvedValueOnce({ lat: 50.0647, lng: 19.945 });
+
+    await expect(geocodeAddress('al. Pokoju 12, Kraków', ['pl'])).resolves.toEqual({
+      lat: 50.0647,
+      lng: 19.945,
+    });
+    expect(asked()).toEqual(['al. Pokoju 12, Kraków']);
+  });
 });

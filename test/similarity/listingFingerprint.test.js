@@ -482,3 +482,19 @@ describe('isLikelyDuplicate, headlines in the other languages', () => {
     ).toBe(true);
   });
 });
+
+describe('Polish text folding, postcodes, and address noise', () => {
+  it('folds Polish ł/Ł to l instead of splitting words', () => {
+    expect(normalizeText('ul. Długa, Kraków, małopolskie')).toBe('ul dluga krakow malopolskie');
+    expect(normalizeText('Łódź, Zdzisława')).toBe('lodz zdzislawa');
+  });
+
+  it('parses Polish XX-XXX postcodes and strips Polish street noise', () => {
+    const parsed = parseAddress('ul. Długa, 31-147 Kraków, małopolskie');
+    expect(parsed.zip).toBe('31-147');
+    expect(parsed.locality.has('dluga')).toBe(true);
+    expect(parsed.locality.has('krakow')).toBe(true);
+    expect(parsed.locality.has('malopolskie')).toBe(true);
+    expect(parsed.locality.has('ul')).toBe(false);
+  });
+});
