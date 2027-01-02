@@ -1113,7 +1113,7 @@ function devalueFlatten(root) {
  * @returns {Promise<void>}
  */
 async function downloadGratkaFixtures(url) {
-  const { fetchGratkaPage, parseSearchPage } = await import('../../lib/provider/gratka.js');
+  const { fetchGratkaPage, parseDetailPage, parseSearchPage } = await import('../../lib/provider/gratka.js');
   let searchUrl = new URL(url);
   searchUrl.searchParams.set('sort', 'newest');
   const fields = [
@@ -1130,6 +1130,7 @@ async function downloadGratkaFixtures(url) {
     'addedAt',
     'development',
   ];
+  let detailPath = null;
   for (let page = 1; page <= 2; page++) {
     if (page === 1) searchUrl.searchParams.delete('page');
     else searchUrl.searchParams.set('page', String(page));
@@ -1143,7 +1144,11 @@ async function downloadGratkaFixtures(url) {
     const nodes = items.map((item) => ({
       ...Object.fromEntries(fields.filter((key) => key in item).map((key) => [key, item[key]])),
       photos: (item.photos ?? []).map((photo) => ({ id: photo.id })),
+      plans: (item.plans ?? []).map((plan) => ({ id: plan.id })),
     }));
+    if (page === 1) {
+      detailPath = nodes.find((item) => typeof item.url === 'string' && item.price?.amount)?.url ?? null;
+    }
     const numberOfResults = Math.max(nodes.length, 1);
     const data = {
       data: {
@@ -1158,6 +1163,49 @@ async function downloadGratkaFixtures(url) {
     const payload = JSON.stringify(devalueFlatten(data)).replaceAll('<', '\\u003c');
     const html = `<!doctype html>\n<!-- Recorded from ${searchUrl}; pagination shortened to two pages for offline tests. -->\n<script type="application/json" id="__NUXT_DATA__">${payload}</script>\n`;
     await writeFile(path.join(FIXTURES_DIR, page === 1 ? 'gratka.html' : 'gratka_page2.html'), html);
+  }
+  if (detailPath) {
+    const detailUrl = `https://gratka.pl${detailPath}`;
+    const { response } = await fetchGratkaPage(detailUrl, {
+      headers: { 'User-Agent': 'Mozilla/5.0', 'Accept-Language': 'pl-PL,pl;q=0.9' },
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!response.ok) throw new Error(`Gratka detail fixture failed: ${response.status} ${response.statusText}`);
+    const prop = parseDetailPage(await response.text());
+    if (!prop) throw new Error('Gratka detail fixture failed: no propertyData found.');
+    const detailFields = [
+      'id',
+      'title',
+      'advertisementText',
+      'url',
+      'status',
+      'transaction',
+      'price',
+      'priceM2',
+      'area',
+      'numberOfRooms',
+      'numberOfRoomsCount',
+      'description',
+      'location',
+      'detailedInformation',
+      'buildingDetailedInformation',
+      'offerDetailedInformation',
+    ];
+    const trimmed = {
+      ...Object.fromEntries(detailFields.filter((key) => key in prop).map((key) => [key, prop[key]])),
+      photos: (prop.photos ?? []).map((photo) => ({ id: photo.id })),
+      plans: (prop.plans ?? []).map((plan) => ({ id: plan.id })),
+    };
+    const data = {
+      data: {
+        [`property-details-${detailPath}-false`]: {
+          data: { propertyData: trimmed },
+        },
+      },
+    };
+    const payload = JSON.stringify(devalueFlatten(data)).replaceAll('<', '\\u003c');
+    const html = `<!doctype html>\n<!-- Recorded from ${detailUrl}; contact details and unrelated fields omitted. -->\n<script type="application/json" id="__NUXT_DATA__">${payload}</script>\n`;
+    await writeFile(path.join(FIXTURES_DIR, 'gratka_detail.html'), html);
   }
 }
 
