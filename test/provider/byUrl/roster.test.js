@@ -26,6 +26,7 @@ const SUPPORTED = [
   'immoscout',
   'immowelt',
   'kleinanzeigen',
+  'otodom',
   'schwarzesbrett',
   'seloger',
   'sparkasse',

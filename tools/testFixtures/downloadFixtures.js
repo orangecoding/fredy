@@ -1047,16 +1047,16 @@ export async function clearFixtures(fixturesDir) {
  * @returns {Promise<void>}
  */
 async function downloadOtodomFixtures(url) {
-  const { parseSearchPage } = await import('../../lib/provider/otodom.js');
+  const { fetchOtodomPage, parseDetailPage, parseSearchPage } = await import('../../lib/provider/otodom.js');
   const searchUrl = new URL(url);
   searchUrl.searchParams.set('by', 'LATEST');
   searchUrl.searchParams.set('direction', 'DESC');
+  let detailSlug = null;
   for (let page = 1; page <= 2; page++) {
     searchUrl.searchParams.set('page', String(page));
-    const response = await fetch(searchUrl, {
+    const { response } = await fetchOtodomPage(searchUrl, {
       headers: { 'User-Agent': 'Mozilla/5.0', 'Accept-Language': 'pl-PL,pl;q=0.9' },
       signal: AbortSignal.timeout(30_000),
-      redirect: 'error',
     });
     if (!response.ok) throw new Error(`Otodom fixture failed: ${response.status} ${response.statusText}`);
     const search = parseSearchPage(await response.text());
@@ -1064,12 +1064,14 @@ async function downloadOtodomFixtures(url) {
       'id',
       'title',
       'slug',
+      'transaction',
       'images',
       'areaInSquareMeters',
       'dateCreated',
       'location',
       'roomsNumber',
       'totalPrice',
+      'rentPrice',
       'hidePrice',
       'shortDescription',
       'investmentUnitsNumber',
@@ -1078,10 +1080,43 @@ async function downloadOtodomFixtures(url) {
     search.items = search.items.map((item) =>
       Object.fromEntries(fields.filter((key) => key in item).map((key) => [key, item[key]])),
     );
+    if (page === 1) {
+      detailSlug = search.items.find((item) => typeof item.slug === 'string' && item.totalPrice?.value)?.slug ?? null;
+    }
     search.pagination = { ...search.pagination, totalPages: 2 };
     const data = JSON.stringify({ props: { pageProps: { data: { searchAds: search } } } }).replaceAll('<', '\\u003c');
     const html = `<!doctype html>\n<!-- Recorded from ${searchUrl}; pagination shortened to two pages for offline tests. -->\n<script id="__NEXT_DATA__" type="application/json">${data}</script>\n`;
     await writeFile(path.join(FIXTURES_DIR, page === 1 ? 'otodom.html' : 'otodom_page2.html'), html);
+  }
+  if (detailSlug) {
+    const detailUrl = `https://www.otodom.pl/pl/oferta/${detailSlug}`;
+    const { response } = await fetchOtodomPage(detailUrl, {
+      headers: { 'User-Agent': 'Mozilla/5.0', 'Accept-Language': 'pl-PL,pl;q=0.9' },
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!response.ok) throw new Error(`Otodom detail fixture failed: ${response.status} ${response.statusText}`);
+    const ad = parseDetailPage(await response.text());
+    if (!ad) throw new Error('Otodom detail fixture failed: no ad payload found.');
+    const detailFields = [
+      'id',
+      'title',
+      'slug',
+      'status',
+      'shouldShowExpiredAdPage',
+      'description',
+      'createdAt',
+      'adCategory',
+      'price',
+      'characteristics',
+      'target',
+      'location',
+      'images',
+      'floorPlans',
+    ];
+    const trimmed = Object.fromEntries(detailFields.filter((key) => key in ad).map((key) => [key, ad[key]]));
+    const data = JSON.stringify({ props: { pageProps: { ad: trimmed } } }).replaceAll('<', '\\u003c');
+    const html = `<!doctype html>\n<!-- Recorded from ${detailUrl}; unrelated bootstrap data and contact details omitted. -->\n<script id="__NEXT_DATA__" type="application/json">${data}</script>\n`;
+    await writeFile(path.join(FIXTURES_DIR, 'otodom_detail.html'), html);
   }
 }
 
