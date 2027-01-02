@@ -5,7 +5,14 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFile } from 'node:fs/promises';
-import { config, createConfig, metaInformation, parseSearchPage } from '../../lib/provider/domiporta.js';
+import {
+  config,
+  createConfig,
+  fetchDomiportaPage,
+  metaInformation,
+  parseDetailPage,
+  parseSearchPage,
+} from '../../lib/provider/domiporta.js';
 
 const URL = 'https://www.domiporta.pl/dom/sprzedam/malopolskie/krakow';
 const advert = {
@@ -103,14 +110,14 @@ describe('Domiporta search page', () => {
       currency: 'PLN',
       size: 280,
       rooms: 6,
-      address: 'ul. Stare Wiślisko, Kraków Nowa Huta, małopolskie',
+      address: 'Stare Wiślisko, Nowa Huta, Kraków, małopolskie',
       description: 'Dom szeregowy narożny w stanie deweloperskim, 5 sypialni.',
       // Midnight in Poland, which is summer time in May.
       publishedAt: Date.UTC(2025, 4, 13, 22),
       image: 'https://galeria.domiporta.pl/pictures/big/14/e3/74/dom.jpg',
     });
-    // A new asking price is the same advert, not a new listing.
-    expect(config.normalize({ ...advert, offers: { ...advert.offers, price: 1990000 } }).id).toBe(listing.id);
+    // Price is part of the hash so _splitOffPriceChanges tracks scrape-time price drops.
+    expect(config.normalize({ ...advert, offers: { ...advert.offers, price: 1990000 } }).id).not.toBe(listing.id);
     expect(config.normalize({ ...advert, name: 'Dom: z ogrodem' }).title).toBe('Dom: z ogrodem');
     expect(config.normalize({ ...advert, offers: { ...advert.offers, price: null } }).price).toBeNull();
     expect(config.normalize({ ...advert, offers: { price: 1 } })).toMatchObject({
@@ -140,17 +147,21 @@ describe('Domiporta search page', () => {
         },
       });
     expect(withoutStreet('Dom na sprzedaż: Kraków Zwierzyniec Wola Justowska')).toMatchObject({
-      title: 'Dom na sprzedaż',
-      address: 'Kraków Zwierzyniec Wola Justowska, małopolskie',
+      title: 'Dom na sprzedaż, Zwierzyniec Wola Justowska, Kraków',
+      address: 'Zwierzyniec Wola Justowska, Kraków, małopolskie',
     });
     // A colon in the headline itself stays.
     expect(withoutStreet('Dom: 5 pokoi: Kraków Podgórze')).toMatchObject({
       title: 'Dom: 5 pokoi',
-      address: 'Kraków Podgórze, małopolskie',
+      address: 'Podgórze, Kraków, małopolskie',
     });
     expect(withoutStreet('Mieszkanie: Kraków Podgórze Duchackie Podgórze Duchackie').address).toBe(
-      'Kraków Podgórze Duchackie, małopolskie',
+      'Podgórze Duchackie, Kraków, małopolskie',
     );
+    expect(withoutStreet('Dom na sprzedaż: Kraków Dębniki, Dębniki')).toMatchObject({
+      title: 'Dom na sprzedaż, Dębniki, Kraków',
+      address: 'Dębniki, Kraków, małopolskie',
+    });
   });
 
   it("keeps a development's flats, numbered apart from the adverts", () => {
@@ -233,17 +244,30 @@ describe('Domiporta retrieval', () => {
     expect(await config.getListings(config.pageUrl(URL, 2))).toEqual([]);
   });
 
-  it('fails when the first page redirects', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({
+  it('follows safe same-host redirects on page 1 and rejects cross-host redirects', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce({
         ok: false,
         status: 301,
         statusText: 'Moved',
         headers: new Headers({ location: `${URL}?PageNumber=1` }),
+      })
+      .mockResolvedValueOnce(response([advert]));
+    vi.stubGlobal('fetch', fetch);
+    expect(await config.getListings('https://www.domiporta.pl/dom/sprzedam/krakow')).toEqual([advert]);
+    expect(fetch).toHaveBeenCalledTimes(2);
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 302,
+        statusText: 'Found',
+        headers: new Headers({ location: 'https://evil.example/dom/sprzedam/krakow' }),
       }),
     );
-    await expect(config.getListings(URL)).rejects.toThrow(/Domiporta redirected the search/);
+    await expect(fetchDomiportaPage(URL)).rejects.toThrow(/unsupported URL/);
   });
 
   it('reads an empty page as empty', async () => {
@@ -261,6 +285,9 @@ describe('Domiporta retrieval', () => {
     'https://www.domiporta.pl/dom/wynajme/malopolskie/krakow',
     'https://www.domiporta.pl/mieszkanie/sprzedam/malopolskie/krakow',
     'https://www.domiporta.pl/mieszkanie/wynajme/malopolskie/krakow',
+    'https://www.domiporta.pl/dzialka/sprzedam/malopolskie/krakow',
+    'https://www.domiporta.pl/pokoj/wynajme/malopolskie/krakow',
+    'https://www.domiporta.pl/lokal/sprzedam/malopolskie/krakow',
   ])('accepts a supported search URL: %s', async (url) => {
     const fetch = vi.fn().mockResolvedValue(response([advert]));
     vi.stubGlobal('fetch', fetch);
@@ -271,12 +298,131 @@ describe('Domiporta retrieval', () => {
   it.each([
     'https://evil.example/dom/sprzedam/malopolskie/krakow',
     'http://www.domiporta.pl/dom/sprzedam/malopolskie/krakow',
-    'https://www.domiporta.pl/dzialka/sprzedam/malopolskie/krakow',
     'https://www.domiporta.pl/nowe/inwestycje?CategoryName=mieszkania',
   ])('refuses unsupported URLs: %s', async (url) => {
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);
-    await expect(config.getListings(url)).rejects.toThrow(/flat and house searches/);
+    await expect(config.getListings(url)).rejects.toThrow(/real estate searches/);
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('Domiporta details, manual URL import, and price tracking', () => {
+  const DETAIL_URL = advert.url;
+  const detailLd = {
+    '@context': 'https://schema.org',
+    '@type': 'RealEstateListing',
+    name: advert.name,
+    description: advert.description,
+    datePosted: advert.datePosted,
+    url: DETAIL_URL,
+    image: [
+      'https://galeria.domiporta.pl/pictures/big/14/e3/74/dom.jpg',
+      'https://galeria.domiporta.pl/pictures/big/14/e3/74/dom2.jpg',
+    ],
+    address: advert.offers.itemOffered.address,
+    offers: { '@type': 'Offer', price: '2175000', priceCurrency: 'PLN' },
+    itemOffered: {
+      '@type': 'House',
+      yearBuilt: 2021,
+      floorSize: { '@type': 'QuantitativeValue', value: 280 },
+      geo: { '@type': 'GeoCoordinates', latitude: 50.0712, longitude: 20.0345 },
+    },
+  };
+  const detailHtml = (ld = detailLd, extra = '') =>
+    `<html><script type="application/ld+json">${JSON.stringify(ld)}</script><div class="description__panel">Pełny opis nieruchomości z ogrodem.</div><ul><li>Liczba pokoi 6</li>${extra}</ul></html>`;
+
+  it('parses the recorded detail fixture', async () => {
+    const html = await readFile(new globalThis.URL('../testFixtures/domiporta_detail.html', import.meta.url), 'utf8');
+    const detail = parseDetailPage(html);
+    expect(detail).not.toBeNull();
+    expect(detail.listing).not.toBeNull();
+    expect(detail.images.length).toBeGreaterThan(0);
+  });
+
+  it('enriches a listing with full description, gallery, coordinates, build year, and rental charges', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, text: async () => detailHtml() }));
+    const base = config.normalize(advert);
+    const enriched = await config.fetchDetails(base);
+    expect(enriched.description).toBe('Pełny opis nieruchomości z ogrodem.');
+    expect(enriched.images).toHaveLength(2);
+    expect(enriched.latitude).toBe(50.0712);
+    expect(enriched.longitude).toBe(20.0345);
+    expect(enriched.buildYear).toBe(2021);
+
+    const rentLd = {
+      ...detailLd,
+      name: 'Mieszkanie na wynajem: Kraków',
+      url: 'https://www.domiporta.pl/nieruchomosci/wynajme-mieszkanie/123',
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        text: async () => detailHtml(rentLd, '<li>Czynsz administracyjny 720 zł</li>'),
+      }),
+    );
+    const rentEnriched = await config.fetchDetails({ ...base, link: rentLd.url });
+    expect(rentEnriched.charges).toBe(720);
+    expect(rentEnriched.chargesIncluded).toBe(false);
+  });
+
+  it('falls back to the original listing on archived pages or network errors', async () => {
+    const base = config.normalize(advert);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        text: async () => '<div>To ogłoszenie jest już nieaktualne</div>',
+      }),
+    );
+    expect(await config.fetchDetails(base)).toBe(base);
+
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network')));
+    expect(await config.fetchDetails(base)).toBe(base);
+  });
+
+  it('imports a single advert by URL matching search-card id and link', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, text: async () => detailHtml() }));
+    const imported = await config.fetchListingByUrl(DETAIL_URL);
+    const fromSearch = config.normalize(advert);
+    expect(imported).not.toBeNull();
+    expect(imported.id).toBe(fromSearch.id);
+    expect(imported.link).toBe(fromSearch.link);
+    expect(imported.price).toBe(2175000);
+    expect(imported.rooms).toBe(6);
+    expect(imported.buildYear).toBe(2021);
+    expect(imported.latitude).toBe(50.0712);
+    expect(imported.images).toHaveLength(2);
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 301,
+        headers: new Headers({ location: 'https://www.domiporta.pl/nieruchomosci' }),
+      }),
+    );
+    expect(await config.fetchListingByUrl(DETAIL_URL)).toBeNull();
+  });
+
+  it('probes the current asking price without a browser', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, text: async () => detailHtml() }));
+    expect(await config.priceTracking.probe({ link: DETAIL_URL })).toBe(2175000);
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        text: async () => detailHtml({ ...detailLd, offers: { price: '500', priceCurrency: 'EUR' } }),
+      }),
+    );
+    expect(await config.priceTracking.probe({ link: DETAIL_URL })).toBeNull();
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404, text: async () => '' }));
+    expect(await config.priceTracking.probe({ link: DETAIL_URL })).toBeNull();
   });
 });

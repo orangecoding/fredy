@@ -298,7 +298,8 @@ same database, so watching both would report every advert twice.
 
 ## Domiporta
 
-Polish flat and house searches are supported, for sale and for rent, for example:
+Polish real estate searches (houses, flats, plots, rooms, commercial), for sale and for rent, for
+example:
 
 ```
 https://www.domiporta.pl/dom/sprzedam/malopolskie/krakow
@@ -307,16 +308,13 @@ https://www.domiporta.pl/mieszkanie/wynajme/malopolskie/krakow?Price.To=4000
 
 Fredy reads the adverts from the search page's schema.org data through a direct HTTPS request. Every
 filter stays in the URL; sorting is set to "Od najnowszych" (`SortingOrderDirection=InsertionDateDescending`),
-newest on the portal first. The portal's unlabelled default order is not by date. Each run reads at
-most five pages. Adverts beyond that limit are not fetched; narrow the search if important results
-fall outside the pages Fredy reads.
+newest on the portal first. The portal's unlabelled default order is not by date.
 
-Prices are stored in PLN. An advert explicitly priced in another currency is skipped. A price change
-does not announce the advert again because Fredy keys it by its Domiporta id. Domiporta appends a
-place to many headlines, so the provider moves that place into the address when it can identify it.
-A flat in a new development (`/nowe/ogloszenie/...`) is kept like any other advert. Searches for
-plots, commercial property or whole developments are not supported. Detail enrichment, adding an
-advert by URL, activity checks and price tracking are not supported either.
+Prices are stored in PLN. An advert explicitly priced in another currency is skipped. Domiporta
+appends a place to many headlines, so the provider moves that place into the address when it can
+identify it and qualifies bare category titles with their location. A flat in a new development
+(`/nowe/ogloszenie/...`) is kept like any other advert. Detail enrichment, adding a single advert by
+URL, activity checks and price tracking all run without a browser.
 
 ## Funda
 
