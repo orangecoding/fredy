@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 by Christian Kellner.
+ * Copyright (c) 2027 by Christian Kellner.
  * Licensed under Apache-2.0 with Commons Clause and Attribution/Naming Clause
  */
 
@@ -25,6 +25,19 @@ const PROXY_AUTH_FIELDS = [
   { name: 'proxyAuthUserHeader' },
   { name: 'proxyAuthSecretHeader' },
   { name: 'proxyAuthSecret', secret: true },
+];
+
+/** OIDC values edited as text; client credentials are write-only. */
+const OIDC_FIELDS = [
+  { name: 'oidcIssuerUrl' },
+  { name: 'oidcClientId' },
+  { name: 'oidcClientSecret', secret: true },
+  { name: 'oidcScopes' },
+  { name: 'oidcUsernameClaim' },
+  { name: 'oidcRolesClaim' },
+  { name: 'oidcAdminValues' },
+  { name: 'oidcUserValues' },
+  { name: 'oidcButtonLabel' },
 ];
 
 /**
@@ -195,9 +208,8 @@ export default function SystemPage() {
         </div>
       </SegmentPart>
 
-      {/* Die einzige Karte der Seite, deren Hilfe stehen bleibt: sie traegt die Entscheidung, ob
-          diese Instanz ihre Anmeldung aus der Hand gibt, und dazu eine Warnung. Eine Warnung, die
-          man erst aufklappen muss, ist keine. */}
+      {/* Die Warnung bleibt sichtbar: Diese Karte gibt die Anmeldung an einen vorgeschalteten
+          Proxy ab. Eine Sicherheitswarnung, die man erst aufklappen muss, ist keine. */}
       <SegmentPart
         name={t('settings.proxyAuth')}
         helpText={
@@ -230,6 +242,60 @@ export default function SystemPage() {
                 autoComplete={secret ? 'new-password' : undefined}
                 disabled={!form.proxyAuthEnabled}
                 placeholder={t(`settings.${name}Placeholder`)}
+                value={form[name]}
+                onChange={(value) => setField(name, value)}
+              />
+            </div>
+          ))}
+        </div>
+      </SegmentPart>
+
+      <SegmentPart
+        name={t('settings.oidcTitle')}
+        helpText={
+          <>
+            {t('settings.oidcHelp')}
+            <span className="settingsShell__helpWarning">
+              <IconAlertTriangle size="small" />
+              <span>{t('settings.oidcWarning')}</span>
+            </span>
+          </>
+        }
+      >
+        <div className="adminRow adminRow--stack">
+          <Checkbox checked={form.oidcEnabled} onChange={(e) => setField('oidcEnabled', e.target.checked)}>
+            {t('settings.oidcEnable')}
+          </Checkbox>
+          <Checkbox
+            checked={form.oidcLinkByUsername}
+            disabled={!form.oidcEnabled}
+            onChange={(e) => setField('oidcLinkByUsername', e.target.checked)}
+          >
+            {t('settings.oidcLinkByUsername')}
+          </Checkbox>
+          <Checkbox
+            checked={form.oidcDisableLocalLogin}
+            disabled={!form.oidcEnabled && !form.oidcDisableLocalLogin}
+            onChange={(e) => setField('oidcDisableLocalLogin', e.target.checked)}
+          >
+            {t('settings.oidcDisableLocalLogin')}
+          </Checkbox>
+        </div>
+        <p className="settingsShell__subSetting__help">{t('settings.oidcLinkByUsernameHelp')}</p>
+        <p className="settingsShell__subSetting__help">{t('settings.oidcDisableLocalLoginHelp')}</p>
+        <div className={`settingsShell__subSettings${form.oidcEnabled ? '' : ' settingsShell__subSettings--disabled'}`}>
+          {OIDC_FIELDS.map(({ name, secret }) => (
+            <div className="settingsShell__subSetting" key={name}>
+              <label className="settingsShell__subSetting__label" htmlFor={name}>
+                {t(`settings.${name}`)}
+              </label>
+              <Input
+                id={name}
+                type={secret ? 'password' : 'text'}
+                mode={secret ? 'password' : undefined}
+                autoComplete={secret ? 'new-password' : undefined}
+                disabled={!form.oidcEnabled}
+                placeholder={secret ? t('settings.oidcClientSecretPlaceholder') : undefined}
                 value={form[name]}
                 onChange={(value) => setField(name, value)}
               />

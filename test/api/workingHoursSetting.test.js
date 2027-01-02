@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 by Christian Kellner.
+ * Copyright (c) 2027 by Christian Kellner.
  * Licensed under Apache-2.0 with Commons Clause and Attribution/Naming Clause
  */
 
@@ -19,6 +19,7 @@ async function loadPostHandler(isAdmin = true) {
   upserted = [];
   vi.resetModules();
   vi.doMock(root + '/lib/services/storage/settingsStorage.js', () => ({
+    getConfigFileSettingNames: () => [],
     getSettings: async () => ({ demoMode: false }),
     getPublicSettings: async () => ({}),
     upsertSettings: (settings) => upserted.push(settings),

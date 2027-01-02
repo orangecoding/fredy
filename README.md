@@ -88,9 +88,54 @@ Fredy warns about it in its log on every start until you do.
 
 > [!NOTE]
 > No configuration file is needed to start. Fredy creates `/conf/config.json` on first run if it is
-> missing. That file only says where the database is, everything else is configured in the web UI
-> and stored in the database. Documents you upload live in the database too, so the `/db` volume
+> missing. Most settings are configured in the web UI and stored in the database. An explicitly set
+> key in `conf/config.json` takes precedence over the same database setting; keys absent from the
+> file still come from the database. The admin settings page identifies file-controlled keys and
+> ignores attempts to save them. Remove a key from the file to let its database value take effect
+> again. The database connection and `sqlitepath` remain config-only infrastructure settings.
+> Documents you upload live in the database too, so the `/db` volume
 > above is all you need to keep them, and every backup already contains them.
+
+<details>
+<summary><b>Example <code>conf/config.json</code></b></summary>
+
+To set Fredy up in advance instead of in the web UI, put a file like this into the `/conf` volume
+before the first start. Only `sqlitepath` is required. Leave out any key you don't need, and the
+web UI or the default takes over for it:
+
+``` json
+{
+  "sqlitepath": "/db",
+  "baseUrl": "https://fredy.example.com",
+
+  "oidcEnabled": true,
+  "oidcIssuerUrl": "https://sso.example.com/realms/myrealm",
+  "oidcClientId": "fredy",
+  "oidcClientSecret": "change-me",
+  "oidcScopes": "openid profile email",
+  "oidcUsernameClaim": "preferred_username",
+  "oidcRolesClaim": "groups",
+  "oidcAdminValues": "fredy-admins",
+  "oidcUserValues": "fredy-users",
+  "oidcButtonLabel": "Sign in with SSO",
+  "oidcDisableLocalLogin": false
+}
+```
+
+- `sqlitepath`: the folder that holds `listings.db`. Keep `/db` in Docker.
+- `baseUrl`: the address people use to open Fredy. It is needed behind a reverse proxy and for
+  SSO, because the OIDC redirect URL `<baseUrl>/api/login/oidc/callback` is built from it.
+- `oidc*`: single sign-on, explained in [Single sign-on (OIDC)](#single-sign-on-oidc). Remove
+  this block if you don't use SSO. Set `oidcDisableLocalLogin` to `true` only after an SSO
+  sign-in has worked. Add `"allowLocalLoginOverride": true` if you ever need password sign-in
+  back.
+- Don't put `port`, `interval`, `workingHours`, `demoMode` or `analyticsEnabled` in this file.
+  Fredy moves them into the database on first start. Set them in the web UI.
+- The file holds secrets (the client secret, and the PostgreSQL password if you use
+  [PostgreSQL](#database-sqlite-or-postgresql)), so keep it readable only by you. Fredy writes
+  it with mode 0600.
+
+</details>
 
 `:master` follows the master branch. To pin a release, use its version tag instead, e.g.
 `ghcr.io/orangecoding/fredy:32.1.0`. Images are built for `linux/amd64` and `linux/arm64`. Logs:
@@ -232,6 +277,35 @@ restores on PostgreSQL and the other way round.
 > database, or to its dumps, can read them.
 
 ## Signing in
+
+### Single sign-on (OIDC)
+
+An administrator can configure one OpenID Connect provider under **Administration → System**.
+Register Fredy's callback URL, `<baseUrl>/api/login/oidc/callback`, with the provider and set the
+issuer URL and client ID in Fredy. The issuer must use HTTPS; HTTP is accepted only for `localhost`.
+The client secret is optional for public clients, write-only in Fredy, and left unchanged when the
+field is saved empty. Use the `openid profile email` scopes unless your provider requires a
+different set that still includes `openid`.
+
+OIDC can also be configured directly in `conf/config.json`, including `baseUrl` for installations
+behind a reverse proxy. Any OIDC key explicitly present in that file overrides its database value,
+and the System page will show that it is file-controlled rather than accepting an ineffective save.
+
+By default, the `preferred_username` claim names the Fredy account and the `groups` claim supplies
+roles. Claim paths can be nested with dots; configure comma-separated administrator and user values.
+Administrator values take precedence. If no user values are configured, every authenticated
+account that does not match an administrator value is a regular user; when user values are set,
+accounts matching neither role are refused. Fredy creates accounts automatically and identifies
+them by the provider's issuer and subject. Roles are synchronized at each sign-in, so the provider
+is the source of truth for administrator access.
+
+Matching an existing Fredy account by username is off by default. Enable it only when the identity
+provider controls and verifies usernames; otherwise, an identity with a different issuer/subject is
+never allowed to claim an existing local account. Optionally, **Disable password and passkey
+sign-in** hides and refuses local sign-in methods while leaving the password-reset-code endpoint
+available. To recover when the identity provider is unavailable, set
+`allowLocalLoginOverride: true` in `conf/config.json`; this is deliberately not a database or UI
+setting.
 
 ### Passkeys
 

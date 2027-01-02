@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 by Christian Kellner.
+ * Copyright (c) 2027 by Christian Kellner.
  * Licensed under Apache-2.0 with Commons Clause and Attribution/Naming Clause
  */
 
@@ -20,6 +20,7 @@ const STORED_SETTINGS = {
   sqlitepath: '/db',
   proxyUrl: 'http://user:hunter2@proxy.example:8080',
   browserCdpUrl: 'http://browser.example:9222/?token=secret-cdp-token',
+  oidcClientSecret: 'oidc-client-secret',
   workingHours: { from: '08:00', to: '20:00' },
   session_secret: 'super-secret-signing-key',
   proxyAuthSecret: 'shared-with-the-proxy',
@@ -40,18 +41,22 @@ vi.mock('../../lib/utils.js', async (importOriginal) => ({
   ...(await importOriginal()),
   readConfigFromStorage: async () => ({
     sqlitepath: '/db',
+    baseUrl: 'https://from-config.example',
+    allowLocalLoginOverride: true,
     database: { client: 'postgres', host: 'db.lan', name: 'fredy', user: 'fredy', password: 'pg-secret-pw' },
   }),
 }));
 
-const { getSettings, getPublicSettings } = await import('../../lib/services/storage/settingsStorage.js');
+const { getSettings, getPublicSettings, getConfigFileSettingNames } =
+  await import('../../lib/services/storage/settingsStorage.js');
 
 describe('settings exposure', () => {
   describe('getPublicSettings', () => {
-    it('drops the session secret and the proxy-auth shared secret', async () => {
+    it('drops the session, proxy-auth and OIDC client secrets', async () => {
       const published = await getPublicSettings();
       expect(published).not.toHaveProperty('session_secret');
       expect(published).not.toHaveProperty('proxyAuthSecret');
+      expect(published).not.toHaveProperty('oidcClientSecret');
     });
 
     it('drops the VAPID key pair, whose private half signs every push', async () => {
@@ -64,8 +69,10 @@ describe('settings exposure', () => {
       for (const name of Object.keys(STORED_SETTINGS)) {
         if (
           [
+            'baseUrl',
             'session_secret',
             'proxyAuthSecret',
+            'oidcClientSecret',
             'web_push_vapid',
             'databaseChoiceMade',
             'databaseLastMigration',
@@ -80,6 +87,7 @@ describe('settings exposure', () => {
     // Bookkeeping of the database choice and the last migration; the Database page reads the latter itself.
     it('drops the settings that only keep track of the database', async () => {
       const published = await getPublicSettings();
+      expect(published).not.toHaveProperty('allowLocalLoginOverride');
       expect(published).not.toHaveProperty('databaseChoiceMade');
       expect(published).not.toHaveProperty('databaseLastMigration');
     });
@@ -87,6 +95,14 @@ describe('settings exposure', () => {
     it('leaves getSettings untouched, so server-side callers still see the secret', async () => {
       const internal = await getSettings();
       expect(internal.session_secret).toBe('super-secret-signing-key');
+    });
+
+    it('lets explicit config-file values win while database-only settings remain available', async () => {
+      const settings = await getSettings();
+
+      expect(settings.baseUrl).toBe('https://from-config.example');
+      expect(settings.port).toBe(STORED_SETTINGS.port);
+      expect(getConfigFileSettingNames()).toEqual(['baseUrl', 'allowLocalLoginOverride']);
     });
 
     // The settings travel far: the admin settings answer, the debug bundle. The database block of
@@ -118,7 +134,7 @@ describe('settings exposure', () => {
       }));
       vi.doMock('../../lib/utils.js', async (importOriginal) => ({
         ...(await importOriginal()),
-        readConfigFromStorage: async () => ({ sqlitepath: '/db' }),
+        readConfigFromStorage: async () => ({ sqlitepath: '/db', baseUrl: 'https://from-config.example' }),
       }));
       vi.doMock('../../lib/api/security.js', () => ({ isAdmin: () => isAdmin }));
       vi.doMock('../../lib/services/tracking/Tracker.js', () => ({ trackPoi: vi.fn() }));
@@ -142,6 +158,8 @@ describe('settings exposure', () => {
       expect(payload.proxyUrl).toBe(STORED_SETTINGS.proxyUrl);
       expect(payload.browserCdpUrl).toBe(STORED_SETTINGS.browserCdpUrl);
       expect(payload.sqlitepath).toBe('/db');
+      expect(payload.baseUrl).toBe('https://from-config.example');
+      expect(payload.configFileSettings).toEqual(['baseUrl']);
       expect(payload.sessionTTL).toBe(4);
     });
 

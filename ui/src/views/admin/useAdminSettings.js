@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 by Christian Kellner.
+ * Copyright (c) 2027 by Christian Kellner.
  * Licensed under Apache-2.0 with Commons Clause and Attribution/Naming Clause
  */
 
@@ -29,6 +29,18 @@ export const SYSTEM_FIELDS = [
   'proxyAuthUserHeader',
   'proxyAuthSecretHeader',
   'proxyAuthSecret',
+  'oidcEnabled',
+  'oidcIssuerUrl',
+  'oidcClientId',
+  'oidcClientSecret',
+  'oidcScopes',
+  'oidcUsernameClaim',
+  'oidcRolesClaim',
+  'oidcAdminValues',
+  'oidcUserValues',
+  'oidcButtonLabel',
+  'oidcLinkByUsername',
+  'oidcDisableLocalLogin',
 ];
 
 /** The fields the Connectivity page owns. @type {string[]} */
@@ -99,6 +111,18 @@ function toForm(settings) {
     // Write-only: the backend never sends it back, so the form always starts empty and an empty
     // value on save means "keep the current secret".
     proxyAuthSecret: '',
+    oidcEnabled: settings?.oidcEnabled === true,
+    oidcIssuerUrl: settings?.oidcIssuerUrl ?? '',
+    oidcClientId: settings?.oidcClientId ?? '',
+    oidcClientSecret: '',
+    oidcScopes: settings?.oidcScopes ?? 'openid profile email',
+    oidcUsernameClaim: settings?.oidcUsernameClaim ?? 'preferred_username',
+    oidcRolesClaim: settings?.oidcRolesClaim ?? 'groups',
+    oidcAdminValues: settings?.oidcAdminValues ?? '',
+    oidcUserValues: settings?.oidcUserValues ?? '',
+    oidcButtonLabel: settings?.oidcButtonLabel ?? 'Sign in with SSO',
+    oidcLinkByUsername: settings?.oidcLinkByUsername === true,
+    oidcDisableLocalLogin: settings?.oidcDisableLocalLogin === true,
     interval: settings?.interval ?? '',
     workingHours: {
       from: settings?.workingHours?.from ?? null,
