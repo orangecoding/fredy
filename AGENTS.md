@@ -407,6 +407,14 @@ One WebAuthn passkey per user (`user_passkey`, keyed by `user_id`), through `@si
   caller's own session is found by its generation, not its `sid`: a sign-in regenerates the session, which
   keeps the row's `sid` and gives `request.session.sessionId` a new value.
 
+### OpenID Connect
+
+OIDC sign-in starts and finishes in the public `/api/login/oidc` routes, using `openid-client` discovery,
+state, nonce and PKCE in the session. `user_oidc_identity` maps the validated issuer/subject pair to one Fredy
+user; `lib/services/security/oidc.js` owns claim mapping, optional username linking and per-sign-in admin-role
+synchronization. The OIDC client secret is write-only (`NON_SERIALIZABLE_SETTINGS`), and the local password/passkey
+lockout and its `conf/config.json` break-glass override share `localLoginAllowed`.
+
 ## Key Conventions
 
 - **ESM only** - `import`/`export` everywhere, no CommonJS
@@ -415,7 +423,7 @@ One WebAuthn passkey per user (`user_passkey`, keyed by `user_id`), through `@si
 - **Copyright header** required on all `.js` files - enforced by `lint-staged` pre-commit hook via `copyright.js`
 - **`NoNewListingsWarning`** (`lib/errors.js`) is used as control flow to short-circuit the pipeline (not an error)
 - **Test fixtures** in `test/testFixtures/` - HTML/JSON snapshots per provider; `TEST_MODE=offline` mocks `puppeteerExtractor` and global `fetch` via `test/offlineFixtures.js`. A provider with a fixture module in `tools/testFixtures/providers/` (funda, pararius, kamernet) owns both halves of its fixtures: `record` (what `pnpm test:download-fixtures` saves) and `route(url, emptyPage)` (which recording answers a url, and `emptyPage` past the end of a search where the portal really answers an empty one; Funda instead serves its last page, so every Funda result page gets the recording). Offline `fetch` still only answers the hosts in `FETCHED_PAGE_HOSTS`, so a browser-only portal stays blocked there. New providers should add one rather than special cases in the recorder or the offline mocks
-- **`conf/config.json`** is the only runtime config file; created with defaults if missing, written with mode 0600 because it can hold the PostgreSQL password
+- **`conf/config.json`** is the only runtime config file; created with defaults if missing, written with mode 0600 because it can hold the PostgreSQL password. Explicit values in this file override matching database settings; keys not present in the file continue to use their database values
 
 ## Coding
 - After building the task, run the linter

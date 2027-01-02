@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 by Christian Kellner.
+ * Copyright (c) 2027 by Christian Kellner.
  * Licensed under Apache-2.0 with Commons Clause and Attribution/Naming Clause
  */
 
@@ -31,6 +31,7 @@ export default function AdminLayout() {
   const t = useTranslation();
   const settings = useSelector((state) => state.generalSettings.settings);
   const admin = useAdminSettings(settings);
+  const configFileSettings = Array.isArray(settings?.configFileSettings) ? settings.configFileSettings : [];
   // Here as well as on each page: the form outlives a page switch, so an edit left on System is still
   // unsaved while Routing is on screen, and a closed tab must still ask about it.
   useUnsavedWarning(admin.systemDirty || admin.executionDirty || admin.connectivityDirty || admin.routingDirty);
@@ -48,6 +49,12 @@ export default function AdminLayout() {
         <IconAlertTriangle size="small" className="settingsShell__subnavAlert" />
       ) : undefined,
   }));
+  const configFileNotice = configFileSettings.length > 0 && (
+    <p className="settingsShell__helpWarning" role="note">
+      <IconAlertTriangle size="small" />
+      {t('admin.configFileOverrides', { settings: [...configFileSettings].sort().join(', ') })}
+    </p>
+  );
 
   // No standing line under the heading. The scope band that used to sit here said the same thing
   // on all seven pages, every visit, and moving it into a subtitle only made it quieter noise. The
@@ -59,6 +66,7 @@ export default function AdminLayout() {
       hint={t('settings.indexInstanceScope')}
       badge={<ScopeBadge scope="instance" />}
       tabs={tabs}
+      banner={configFileNotice}
       crumbs={[
         { path: '/settings', label: t('nav.settings') },
         { path: '/admin', label: t('nav.administration') },
