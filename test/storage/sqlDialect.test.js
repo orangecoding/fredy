@@ -93,15 +93,16 @@ forEachDialect((dialect) => {
 
     it('finds a text whatever its case, umlauts included, and takes wildcards literally', async () => {
       await db.execute(`INSERT INTO t (id, name) VALUES
-        (4, 'Köln-Sülz'), (5, 'ÄRZTEHAUS Praxis'), (6, '100% Altbau'), (7, NULL)`);
+        (4, 'Köln-Sülz'), (5, 'ÄRZTEHAUS Praxis'), (6, '100% Altbau'), (7, NULL), (8, 'Ko\u0308ln-Su\u0308lz')`);
       const find = async (text) =>
         (await db.query(`SELECT id FROM t WHERE ${containsCi(dialect, 'name', '@text')} ORDER BY id`, { text })).map(
           (row) => row.id,
         );
 
       expect(await find('bilk')).toEqual([1, 2, 3]);
-      expect(await find('KÖLN')).toEqual([4]);
-      expect(await find('köln')).toEqual([4]);
+      expect(await find('KÖLN')).toEqual([4, 8]);
+      expect(await find('köln')).toEqual([4, 8]);
+      expect(await find('Ko\u0308ln')).toEqual([4, 8]);
       expect(await find('ärztehaus')).toEqual([5]);
       expect(await find('100%')).toEqual([6]);
       expect(await find('_')).toEqual([]);
